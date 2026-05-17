@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.devops.spike</string>
+  <key>CFBundleName</key>
+  <string>DevOpsSpike</string>
+  <key>CFBundleDisplayName</key>
+  <string>DevOps Spike</string>
+  <key>CFBundleExecutable</key>
+  <string>DevOpsSpike</string>
+  <key>CFBundleVersion</key>
+  <string>0.1.0</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.1.0</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.4</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>DevOps Spike captures microphone audio to transcribe your side of meetings on-device. Audio never leaves your Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>DevOps Spike uses on-device speech recognition to transcribe meetings. No audio leaves your Mac.</string>
+</dict>
+</plist>

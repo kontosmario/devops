@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DevOps Overlay</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="/main.js" defer></script>
+  </head>
+  <body>
+    <header class="chrome" data-tauri-drag-region>
+      <div class="chrome__bar" data-tauri-drag-region>
+        <div class="chrome__brand" data-tauri-drag-region>
+          <span class="chrome__bracket">[</span
+          ><span class="chrome__label">DEVOPS</span
+          ><span class="chrome__bracket">]</span>
+          <span class="chrome__sep">//</span>
+          <span class="chrome__unit">OVERLAY ®</span>
+        </div>
+        <div class="chrome__meta" data-tauri-drag-region>
+          <span class="chrome__dot"></span>
+          <span class="chrome__rev">REV&nbsp;0.1</span>
+          <span class="chrome__stealth" aria-hidden="true"
+            ><span class="chrome__bracket">[</span
+            ><span>&nbsp;STEALTH&nbsp;</span
+            ><span class="chrome__bracket">]</span></span
+          >
+          <span class="chrome__link" aria-hidden="true"
+            ><span class="chrome__link-chev">▸</span
+            ><span class="chrome__link-target">LINKING</span></span
+          >
+        </div>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button
+          class="tab"
+          role="tab"
+          data-service="claude"
+          aria-selected="false"
+        >
+          <span class="tab__id">01</span>
+          <span class="tab__name">CLAUDE</span>
+        </button>
+        <button
+          class="tab tab--active"
+          role="tab"
+          data-service="gemini"
+          aria-selected="true"
+        >
+          <span class="tab__id">02</span>
+          <span class="tab__name">GEMINI</span>
+        </button>
+        <button
+          class="tab"
+          role="tab"
+          data-service="gpt"
+          aria-selected="false"
+        >
+          <span class="tab__id">03</span>
+          <span class="tab__name">GPT</span>
+        </button>
+      </nav>
+    </header>
+  </body>
+</html>

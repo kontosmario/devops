@@ -1,0 +1,433 @@
+/* BLACK OPS // tactical telemetry chrome
+ * Substrate: deactivated CRT. Mono-only. No gradients. Hard 90° corners.
+ */
+
+:root {
+  --bg: #0a0a0a;
+  --bg-elevated: #121212;
+  --fg: #eaeaea;
+  --fg-dim: #6b6b6b;
+  --fg-faint: #2a2a2a;
+  --accent: #ff2a2a;
+  --border: #1a1a1a;
+  --border-strong: #2a2a2a;
+  --grid-line: rgba(234, 234, 234, 0.04);
+
+  /* Custom easing — stronger than CSS built-ins (Emil Kowalski / animations.dev) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  cursor: default !important;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "JetBrains Mono", "IBM Plex Mono", "SF Mono", ui-monospace,
+    Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  user-select: none;
+  cursor: default;
+}
+
+body {
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+button {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: default;
+}
+
+/* ─── Chrome shell ───────────────────────────────────────────── */
+
+.chrome {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 56px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-strong);
+  display: grid;
+  grid-template-rows: 24px 32px;
+}
+
+.chrome__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.chrome__brand {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 10px;
+  color: var(--fg);
+}
+
+.chrome__bracket {
+  color: var(--accent);
+  font-weight: 900;
+}
+
+.chrome__label {
+  letter-spacing: 0.12em;
+}
+
+.chrome__sep {
+  color: var(--fg-faint);
+  margin: 0 2px;
+}
+
+.chrome__unit {
+  color: var(--fg-dim);
+  font-weight: 500;
+}
+
+.chrome__meta {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 9px;
+  color: var(--fg-dim);
+  min-width: 120px;
+  justify-content: flex-end;
+}
+
+/* REV, STEALTH, LINK share the same right-aligned slot. REV lives in normal
+ * flow next to the dot; STEALTH and LINK are absolutely overlaid and cross-
+ * fade via opacity instead of swapping display:none, eliminating layout
+ * snaps when toggling state. */
+.chrome__rev,
+.chrome__stealth,
+.chrome__link {
+  transition: opacity 220ms var(--ease-out);
+  will-change: opacity;
+}
+
+.chrome__stealth,
+.chrome__link {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%) scale(0.95);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-out),
+    transform 240ms var(--ease-out);
+  will-change: opacity, transform;
+}
+
+body.stealth-on .chrome__stealth,
+body.linking .chrome__link {
+  transform: translateY(-50%) scale(1);
+}
+
+.chrome__dot {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  display: inline-block;
+  animation: dot-pulse 1.4s var(--ease-out) infinite;
+  will-change: opacity, transform;
+}
+
+/* Pulse with subtle scale anchor — gives depth vs flat opacity blink. */
+@keyframes dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.35; transform: scale(0.85); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
+.chrome__rev {
+  letter-spacing: 0.1em;
+}
+
+/* ─── Stealth indicator ──────────────────────────────────────── */
+
+.chrome__stealth {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  opacity: 0;
+}
+
+.chrome__rev { opacity: 1; }
+
+body.stealth-on .chrome__rev { opacity: 0; }
+body.stealth-on .chrome__stealth { opacity: 1; }
+
+body.stealth-on .chrome__bar {
+  border-bottom-color: var(--accent);
+}
+
+.chrome__bar {
+  transition: border-bottom-color 220ms var(--ease-out);
+}
+
+/* ─── Cold start ─────────────────────────────────────────────── */
+
+/* Default state: everything pre-rendered as invisible. Prevents any flash of
+ * fully-rendered chrome if CSS lands before JS adds the boot class. */
+.chrome__brand,
+.chrome__meta,
+.tab {
+  opacity: 0;
+  will-change: opacity, transform, filter;
+}
+
+/* The chrome bar gets a position context so the sweep ::after can fill it. */
+.chrome__bar {
+  position: relative;
+  overflow: hidden;
+}
+
+@keyframes cs-fade-in {
+  from { opacity: 0; transform: translateY(-4px); filter: blur(1.5px); }
+  to   { opacity: 1; transform: translateY(0);    filter: blur(0); }
+}
+
+@keyframes cs-tab-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.96); filter: blur(2px); }
+  to   { opacity: 1; transform: translateY(0)   scale(1);    filter: blur(0); }
+}
+
+@keyframes cs-sweep {
+  0%   { transform: translateX(-100%); opacity: 0; }
+  20%  { opacity: 1; }
+  100% { transform: translateX(120%);  opacity: 0; }
+}
+
+/* Subtle "lock-in" pulse on the dot at the end of boot — closes the sequence
+ * with a tactical "armed" signal before the steady idle pulse kicks in. */
+@keyframes cs-lock-in {
+  0%   { transform: scale(1);    opacity: 1; }
+  40%  { transform: scale(0.6);  opacity: 0.4; }
+  70%  { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1);    opacity: 1; }
+}
+
+/* Faint grid drift — perpetual "alive" motion across the substrate. 60s loop
+ * is below perceptual threshold but lends a sense of life (taste-skill). */
+@keyframes substrate-drift {
+  from { background-position: 0 0; }
+  to   { background-position: 32px 32px; }
+}
+
+body {
+  animation: substrate-drift 60s linear infinite;
+}
+
+body.booted .chrome__bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 42, 42, 0.55) 50%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  animation: cs-sweep 0.45s var(--ease-drawer) forwards;
+}
+
+body.booted .chrome__brand {
+  animation: cs-fade-in 0.32s var(--ease-out) 0.08s both;
+}
+
+body.booted .chrome__meta {
+  animation: cs-fade-in 0.32s var(--ease-out) 0.4s both;
+}
+
+body.booted .tab {
+  animation: cs-tab-in 0.34s var(--ease-out) both;
+}
+
+/* Stagger 50ms apart — Emil: 30–80ms feels tight. */
+body.booted .tab:nth-child(1) { animation-delay: 0.25s; }
+body.booted .tab:nth-child(2) { animation-delay: 0.30s; }
+body.booted .tab:nth-child(3) { animation-delay: 0.35s; }
+
+/* Lock-in pulse on the dot — independent class on the dot itself so it can
+ * be removed without affecting body.booted's animation-fill state. The end
+ * frame matches dot-pulse frame 0 (scale 1, opacity 1) → seamless return to
+ * idle pulse when the class is removed. */
+.chrome__dot.locking-in {
+  animation: cs-lock-in 0.6s var(--ease-out);
+}
+
+/* ─── Service transition ─────────────────────────────────────── */
+
+.chrome__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  font-size: 10px;
+  opacity: 0;
+}
+
+.chrome__link .chrome__link-chev {
+  color: var(--accent);
+}
+
+.chrome__link .chrome__link-target {
+  color: var(--fg);
+}
+
+body.linking .chrome__rev,
+body.linking .chrome__stealth {
+  opacity: 0;
+}
+
+body.linking .chrome__link {
+  opacity: 1;
+}
+
+body.linking .tab:not(.tab--active) {
+  opacity: 0.4;
+  filter: saturate(0.35);
+}
+
+.tab__id,
+.tab__name {
+  transition: color 200ms var(--ease-out);
+}
+
+/* ─── Reduced motion ─────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 80ms !important;
+  }
+  /* Keep opacity transitions for state legibility, kill movement entirely. */
+  body.booted .chrome__brand,
+  body.booted .chrome__meta,
+  body.booted .tab {
+    animation: cs-fade-in 0.001ms linear forwards !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  body.booting .chrome__bar::after { display: none !important; }
+}
+
+/* ─── Tab strip ──────────────────────────────────────────────── */
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--border-strong);
+  border-top: 1px solid var(--border);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg-dim);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  transition: color 200ms var(--ease-out),
+    background 200ms var(--ease-out),
+    opacity 200ms var(--ease-out),
+    filter 200ms var(--ease-out),
+    transform 140ms var(--ease-out);
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tab:active {
+  transform: scale(0.97);
+}
+
+/* Underline cross-fades AND scales horizontally — opacity is the dominant
+ * channel, scaleX adds directional momentum that reads like a slide. */
+.tab::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.4);
+  transform-origin: center;
+  transition: opacity 220ms var(--ease-out),
+    transform 280ms var(--ease-out);
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.tab--active::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.tab:hover {
+  color: var(--fg);
+  background: var(--bg-elevated);
+}
+
+.tab:active {
+  transform: translateY(1px);
+}
+
+.tab__id {
+  color: var(--fg-faint);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.tab--active {
+  color: var(--fg);
+  background: var(--bg);
+}
+
+.tab--active .tab__id {
+  color: var(--accent);
+}
