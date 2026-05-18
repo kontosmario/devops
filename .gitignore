@@ -22,3 +22,36 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# ── Secrets — NEVER commit ─────────────────────────────────────
+# Each sidecar reads its API key from a local .env at dev time. Production
+# uses the chmod-600 stored key in app_local_data_dir. None of this belongs
+# in version control.
+.env
+.env.*
+*.env
+!.env.example
+
+# ── Rust build artifacts ───────────────────────────────────────
+# Rust target dirs are huge (~5GB) and fully regenerable.
+src-tauri/target/
+deepgram-live/build/
+groq-live/build/
+
+# ── Sidecar binaries ───────────────────────────────────────────
+# Recreated by `deepgram-live/run.sh` (arm64) or the gen_icon.py-adjacent
+# cross-compile flow (x86_64). Don't commit binaries — they're per-arch
+# and grow the repo.
+src-tauri/binaries/DeepgramLive-*-apple-darwin
+
+# ── macOS-specific cruft ───────────────────────────────────────
+*.dmg
+*.app/
+.iconset/
+
+# ── Local TCC / runtime state ──────────────────────────────────
+# Anything the app writes to disk at runtime (api_key, last_service.txt)
+# lives in ~/Library/Application Support/com.devops.spike — out of repo.
+# But just in case someone ever copies it in:
+api_key
+last_service.txt

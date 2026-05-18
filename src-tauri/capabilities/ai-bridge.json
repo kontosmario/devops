@@ -1,0 +1,38 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ai-bridge",
+  "description": "Inject __TAURI__ into the AI webview and OAuth popup webviews so the popup bridge (window.open / opener.postMessage / window.close) can invoke open_popup, popup_post_message, popup_close commands.",
+  "windows": ["main", "auth-popup-*"],
+  "webviews": ["ai", "auth-popup-*"],
+  "remote": {
+    "urls": [
+      "https://claude.ai/*",
+      "https://*.claude.ai/*",
+      "https://anthropic.com/*",
+      "https://*.anthropic.com/*",
+      "https://chatgpt.com/*",
+      "https://*.chatgpt.com/*",
+      "https://openai.com/*",
+      "https://*.openai.com/*",
+      "https://gemini.google.com/*",
+      "https://*.google.com/*",
+      "https://accounts.google.com/*",
+      "https://*.googleusercontent.com/*",
+      "https://login.live.com/*",
+      "https://login.microsoftonline.com/*",
+      "https://*.microsoftonline.com/*",
+      "https://appleid.apple.com/*",
+      "https://*.apple.com/*",
+      "https://*.auth0.com/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:webview:default",
+    "core:window:default",
+    "allow-open-popup",
+    "allow-popup-post-message",
+    "allow-popup-close"
+  ]
+}

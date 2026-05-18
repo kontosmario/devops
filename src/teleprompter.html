@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teleprompter</title>
+    <link rel="stylesheet" href="teleprompter.css" />
+    <script type="module" src="/teleprompter.js" defer></script>
+  </head>
+  <body>
+    <header class="rail__head" data-tauri-drag-region>
+      <span class="rail__brand">[ QSTNS ]</span>
+      <span class="rail__count" id="count">0</span>
+      <button class="rail__clear" id="clearBtn" type="button"><span>CLEAR</span><span class="rail__clear-kbd" aria-hidden="true">C</span></button>
+    </header>
+    <ul class="rail__list" id="list" role="listbox" aria-label="Detected questions"></ul>
+    <div class="rail__empty" id="empty">↳ listening for questions…</div>
+    <!--
+      Footer kbd legend. Permanently visible so users know how to navigate
+      without clicking. Kept terse — full reference lives in the chrome
+      help panel (⌃⌥⌘/). 'HYP' is shorthand for ⌃⌥⌘ to fit the 190px rail.
+    -->
+    <footer class="rail__foot" aria-label="Keyboard shortcuts">
+      <span class="rail__kbds">
+        <kbd>HYP</kbd>
+        <span class="rail__kbd-sep">+</span>
+        <kbd>↑</kbd><kbd>↓</kbd>
+        <span class="rail__kbd-act">NAV</span>
+        <span class="rail__kbd-sep">·</span>
+        <kbd>↩</kbd>
+        <span class="rail__kbd-act">INJECT</span>
+      </span>
+    </footer>
+  </body>
+</html>

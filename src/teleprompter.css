@@ -1,0 +1,271 @@
+:root {
+  --bg0: #0a0a0a;
+  --bg1: #121212;
+  --bg2: #1a1a1a;
+  --fg: #eaeaea;
+  --fg-muted: #7a7a7a;
+  --fg-dim: #3f3f3f;
+  --line: #222222;
+  --accent: #ff2a2a;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  cursor: default !important;
+}
+
+html, body { height: 100%; }
+
+body {
+  background: var(--bg0);
+  color: var(--fg);
+  font-family: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  cursor: default;
+  overflow: hidden;
+  border-left: 1px solid var(--line);
+}
+
+/* ── Header ─────────────────────────────────────────────────── */
+.rail__head {
+  background: var(--bg0);
+  border-bottom: 1px solid var(--line);
+  height: 32px;
+  padding: 0 10px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-size: 9px;
+  position: relative;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.rail__head::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 2px,
+    rgba(255, 255, 255, 0.025) 2px,
+    rgba(255, 255, 255, 0.025) 3px
+  );
+  pointer-events: none;
+}
+.rail__brand {
+  color: var(--fg);
+  white-space: nowrap;
+  position: relative;
+  z-index: 1;
+}
+.rail__count {
+  color: var(--fg-muted);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+}
+.rail__count::before {
+  content: 'N=';
+  color: var(--fg-dim);
+}
+.rail__clear {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--fg-muted);
+  font-family: inherit;
+  letter-spacing: 0.1em;
+  font-size: 9px;
+  padding: 3px 8px;
+  text-transform: uppercase;
+  position: relative;
+  z-index: 1;
+  /* Custom ease-out + transform channel = press feels physical. Linear
+   * 80ms was robotic. */
+  transition: color 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.rail__clear:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.rail__clear:active { transform: scale(0.96); }
+.rail__clear > span:first-child { display: inline-block; }
+.rail__clear-kbd {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 4px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--fg-muted, var(--fg-dim));
+  background: var(--bg0);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  transition: color 200ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)),
+    border-color 200ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.rail__clear:hover .rail__clear-kbd {
+  color: var(--accent);
+  border-color: rgba(255, 42, 42, 0.45);
+}
+
+/* ── List ───────────────────────────────────────────────────── */
+.rail__list {
+  list-style: none;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg2) transparent;
+}
+.rail__list::-webkit-scrollbar { width: 6px; }
+.rail__list::-webkit-scrollbar-track { background: transparent; }
+.rail__list::-webkit-scrollbar-thumb {
+  background: var(--bg2);
+  border-radius: 0;
+}
+.rail__list::-webkit-scrollbar-thumb:hover { background: var(--line); }
+
+.rail__list li {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg0);
+  position: relative;
+  /* Two channels: background reads state, transform reads press. Custom
+   * ease-out gives the hover an instant push and the release a soft
+   * settle. */
+  transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  will-change: opacity, transform, filter;
+}
+/* Freshest question gets a subtle tint (bg-bg1) — informational lift
+ * via lightness, not a side-stripe (banned by design laws). */
+.rail__list li:first-child { background: var(--bg1); }
+.rail__list li:first-child .meta { color: var(--accent); }
+.rail__list li:hover { background: var(--bg2); }
+.rail__list li:active { transform: scale(0.985); }
+
+/* Entrance animation — applied only to freshly-inserted items via
+ * .is-entering class set in JS. Three channels (translate + opacity +
+ * blur) bridge the gap so the new content reads as "arriving from
+ * outside the rail" rather than popping in. */
+.rail__list li.is-entering {
+  animation: cs-question-in 280ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes cs-question-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0);
+  }
+}
+
+/* Keyboard focus — distinct from hover so users can see at a glance
+ * which question ⌃⌥⌘↩ will inject. Inner shadow + brighter bg + meta
+ * goes accent. Avoids the side-stripe ban via a full-edge inset border. */
+.rail__list li.is-focused {
+  background: var(--bg2);
+  box-shadow: inset 0 0 0 1px rgba(255, 42, 42, 0.45);
+}
+.rail__list li.is-focused .meta { color: var(--accent); }
+
+/* Inject-click flash — when the user clicks a question, briefly tint
+ * the row red. Provides functional feedback that the click was heard
+ * and the text was sent. Exit (return to normal) is faster than enter
+ * (Material Motion: exit ~60-70% of enter). */
+.rail__list li.is-flashing {
+  animation: cs-question-flash 480ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes cs-question-flash {
+  0%   { background: var(--bg0); }
+  20%  { background: rgba(255, 42, 42, 0.18); }
+  100% { background: var(--bg0); }
+}
+
+.rail__list li .meta {
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  color: var(--fg-muted);
+  margin-bottom: 6px;
+  display: flex;
+  gap: 8px;
+}
+.rail__list li .meta .sep { color: var(--fg-dim); }
+
+.rail__list li .text {
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-word;
+  color: var(--fg);
+}
+
+/* ── Empty state ────────────────────────────────────────────── */
+.rail__empty {
+  display: none;
+  padding: 24px 14px;
+  color: var(--fg-dim);
+  font-style: italic;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+.rail__list:empty + .rail__empty { display: block; }
+
+/* ─── Footer kbd legend ──────────────────────────────────────────── */
+/* Always-visible shortcut reminder. Lives below the question list, fixed
+ * height. Kept terse — full reference is in the chrome help panel. */
+.rail__foot {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--bg0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rail__kbds {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: var(--fg-dim);
+}
+.rail__kbd-sep { color: var(--fg-faint, #3f3f3f); margin: 0 2px; }
+.rail__kbd-act { color: var(--fg-dim); letter-spacing: 0.14em; margin-left: 1px; }
+.rail__foot kbd {
+  display: inline-block;
+  min-width: 14px;
+  padding: 0 4px;
+  font-family: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--fg);
+  background: var(--bg1, #131313);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  letter-spacing: 0;
+}

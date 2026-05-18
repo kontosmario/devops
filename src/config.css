@@ -1,0 +1,282 @@
+:root {
+  --bg: #0a0a0a;
+  --bg-elevated: #121212;
+  --bg-input: #161616;
+  --fg: #eaeaea;
+  --fg-dim: #7a7a7a;
+  --fg-faint: #3f3f3f;
+  --border: #1a1a1a;
+  --border-strong: #2a2a2a;
+  --accent: #ff2a2a;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  cursor: default !important;
+}
+
+html, body { height: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "JetBrains Mono", "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header (drag region) ───────────────────────────────────── */
+.cfg__head {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+.cfg__head::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 2px,
+    rgba(255, 255, 255, 0.025) 2px,
+    rgba(255, 255, 255, 0.025) 3px
+  );
+  pointer-events: none;
+}
+.cfg__brand {
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  position: relative; z-index: 1;
+}
+.cfg__bracket { color: var(--accent); font-weight: 900; }
+.cfg__sep { color: var(--fg-faint); margin: 0 2px; }
+.cfg__unit { color: var(--fg-dim); font-weight: 500; }
+.cfg__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-dim);
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  position: relative; z-index: 1;
+}
+.cfg__dot {
+  width: 5px;
+  height: 5px;
+  display: inline-block;
+  background: var(--fg-faint);
+  transition: background-color 200ms var(--ease-out);
+}
+.cfg__status.is-ok #statusDot { background: #2ed573; }
+.cfg__status.is-warn #statusDot {
+  background: var(--accent);
+  animation: dot-pulse 1.4s var(--ease-out) infinite;
+}
+.cfg__status.is-env #statusDot { background: var(--fg-dim); }
+@keyframes dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.4; transform: scale(0.85); }
+}
+
+/* ── Body ───────────────────────────────────────────────────── */
+.cfg__body {
+  flex: 1 1 auto;
+  padding: 14px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+/* ── State panel ────────────────────────────────────────────── */
+/* Prominent status block: tells the user at a glance whether a key
+ * is already saved, falling back to env, or unset. Header status dot
+ * stays as the corner glance; this block is the body-level statement. */
+.cfg__state {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  transition: border-color 240ms var(--ease-out),
+    background-color 240ms var(--ease-out);
+}
+.cfg__state-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+}
+.cfg__state-tag {
+  font-weight: 700;
+  color: var(--fg-dim);
+  transition: color 240ms var(--ease-out);
+}
+.cfg__bracket { color: var(--accent); font-weight: 900; }
+.cfg__state-masked {
+  color: var(--fg);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-feature-settings: "tnum" 1;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity 240ms var(--ease-out);
+}
+.cfg__state-msg {
+  color: var(--fg-dim);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  line-height: 1.45;
+}
+
+/* Stored: a real key lives on disk. Strongest signal. */
+.cfg__state[data-state="stored"] {
+  border-color: rgba(46, 213, 115, 0.35);
+  background: #0d140f;
+}
+.cfg__state[data-state="stored"] .cfg__state-tag { color: #2ed573; }
+.cfg__state[data-state="stored"] .cfg__state-masked { opacity: 1; }
+
+/* Env: fallback from process env (dev convenience). */
+.cfg__state[data-state="env"] {
+  border-color: var(--border-strong);
+  background: var(--bg-input);
+}
+.cfg__state[data-state="env"] .cfg__state-tag { color: var(--fg); }
+.cfg__state[data-state="env"] .cfg__state-masked { opacity: 1; }
+
+/* Unset: nothing configured, action required. */
+.cfg__state[data-state="unset"] {
+  border-color: rgba(255, 42, 42, 0.35);
+  background: #150b0b;
+}
+.cfg__state[data-state="unset"] .cfg__state-tag { color: var(--accent); }
+
+.cfg__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cfg__field-label {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--fg-dim);
+}
+.cfg__input {
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: none; /* keys are case-sensitive; preserve user input verbatim */
+  padding: 8px 10px;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text !important;
+  transition: border-color 200ms var(--ease-out),
+    background-color 200ms var(--ease-out);
+}
+.cfg__input::placeholder { color: var(--fg-faint); }
+.cfg__input:focus {
+  border-color: var(--accent);
+  background: #1a1010;
+}
+
+.cfg__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cfg__row--meta {
+  justify-content: space-between;
+  font-size: 9px;
+}
+.cfg__row--actions {
+  /* Sits at the natural bottom of the body via the parent's `gap` —
+   * no margin-top: auto, since the window snap-fits its content and we
+   * don't want phantom whitespace inflating the measured height. */
+  gap: 6px;
+  margin-top: 2px;
+}
+.cfg__spacer { flex: 1 1 auto; }
+
+.cfg__toggle {
+  background: transparent;
+  border: 0;
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  padding: 4px 0;
+  transition: color 200ms var(--ease-out), transform 140ms var(--ease-out);
+}
+.cfg__toggle:hover { color: var(--fg); }
+.cfg__toggle:active { transform: scale(0.96); }
+.cfg__toggle[aria-pressed="true"] { color: var(--accent); }
+
+.cfg__hint {
+  color: var(--fg-dim);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  min-height: 11px;
+  transition: color 200ms var(--ease-out);
+}
+.cfg__hint.is-error { color: var(--accent); }
+.cfg__hint.is-ok { color: #2ed573; }
+
+.cfg__btn {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  padding: 6px 14px;
+  text-transform: uppercase;
+  transition: color 200ms var(--ease-out),
+    background-color 200ms var(--ease-out),
+    border-color 200ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+.cfg__btn:hover { color: var(--fg); border-color: var(--fg-dim); }
+.cfg__btn:active { transform: scale(0.97); }
+.cfg__btn[disabled] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.cfg__btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+.cfg__btn--primary:hover {
+  background: #ff4444;
+  border-color: #ff4444;
+  color: var(--bg);
+}
+.cfg__btn--ghost { /* default style works */ }

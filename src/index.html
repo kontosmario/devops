@@ -10,17 +10,50 @@
   <body>
     <header class="chrome" data-tauri-drag-region>
       <div class="chrome__bar" data-tauri-drag-region>
+        <!--
+          Row 1 — identity (left) + session config (left-of-center) + live
+          state overlays (right). MULTI/CAT/prefix live here because they
+          are set-and-forget toggles; promoting them out of row 2 frees the
+          operational row (tabs + LSTN + SEND) from being visually crowded.
+        -->
         <div class="chrome__brand" data-tauri-drag-region>
           <span class="chrome__bracket">[</span
           ><span class="chrome__label">DEVOPS</span
           ><span class="chrome__bracket">]</span>
-          <span class="chrome__sep">//</span>
-          <span class="chrome__unit">OVERLAY ®</span>
+          <span
+            class="chrome__hotkey"
+            aria-label="Stealth mode shortcut: Command Shift Backslash"
+            >⌘⇧\</span>
+        </div>
+        <!--
+          Config group. Separated from the brand by a dim divider — same
+          row, distinct semantic zone (impeccable: hierarchy via spacing +
+          contrast, not via cards). Chips here are slightly desaturated
+          vs row-2 chips so the eye reads "settings" not "actions".
+        -->
+        <div class="chrome__config" data-tauri-drag-region>
+          <span class="chrome__divider" aria-hidden="true">·</span>
+          <button
+            class="chip chip--lang chip--config"
+            id="langCycle"
+            type="button"
+          ><span class="chip__label">MULTI</span
+          ><span class="chip__kbd" aria-hidden="true">G</span></button>
+          <button
+            class="chip chip--cat chip--config"
+            id="catToggle"
+            type="button"
+            aria-pressed="false"
+          ><span class="chrome__bracket">[</span
+          ><span class="chip__label">CAT</span
+          ><span class="chrome__bracket">]</span
+          ><span class="chip__kbd" aria-hidden="true">A</span></button>
+          <span class="chrome__prefix" aria-hidden="true">⌃⌥⌘</span>
         </div>
         <div class="chrome__meta" data-tauri-drag-region>
-          <span class="chrome__dot"></span>
           <span class="chrome__rev">REV&nbsp;0.1</span>
           <span class="chrome__stealth" aria-hidden="true"
+            ><span class="chrome__dot"></span
             ><span class="chrome__bracket">[</span
             ><span>&nbsp;STEALTH&nbsp;</span
             ><span class="chrome__bracket">]</span></span
@@ -31,35 +64,60 @@
           >
         </div>
       </div>
-      <nav class="tabs" role="tablist">
-        <button
-          class="tab"
-          role="tab"
-          data-service="claude"
-          aria-selected="false"
-        >
-          <span class="tab__id">01</span>
-          <span class="tab__name">CLAUDE</span>
-        </button>
-        <button
-          class="tab tab--active"
-          role="tab"
-          data-service="gemini"
-          aria-selected="true"
-        >
-          <span class="tab__id">02</span>
-          <span class="tab__name">GEMINI</span>
-        </button>
-        <button
-          class="tab"
-          role="tab"
-          data-service="gpt"
-          aria-selected="false"
-        >
-          <span class="tab__id">03</span>
-          <span class="tab__name">GPT</span>
-        </button>
-      </nav>
+      <div class="chrome__row2" data-tauri-drag-region>
+        <nav class="tabs" role="tablist">
+          <button
+            class="tab"
+            role="tab"
+            data-service="claude"
+            aria-selected="false"
+          >
+            <span class="tab__id">01</span>
+            <span class="tab__name">CLAUDE</span>
+          </button>
+          <button
+            class="tab tab--active"
+            role="tab"
+            data-service="gemini"
+            aria-selected="true"
+          >
+            <span class="tab__id">02</span>
+            <span class="tab__name">GEMINI</span>
+          </button>
+          <button
+            class="tab"
+            role="tab"
+            data-service="gpt"
+            aria-selected="false"
+          >
+            <span class="tab__id">03</span>
+            <span class="tab__name">GPT</span>
+          </button>
+        </nav>
+        <!--
+          Row 2 — operational. Tabs (navigation) on the left, live actions
+          on the right. LSTN owns the heartbeat-active state, SEND fires a
+          one-shot flash. Configs were lifted to row 1; this row breathes
+          now.
+        -->
+        <div class="chrome__actions">
+          <button
+            class="chip chip--listen"
+            id="listenToggle"
+            type="button"
+            aria-pressed="false"
+          ><span class="chrome__bracket">[</span
+          ><span class="chip__label">LSTN</span
+          ><span class="chrome__bracket">]</span
+          ><span class="chip__kbd" aria-hidden="true">L</span></button>
+          <button
+            class="chip chip--send"
+            id="sendBtn"
+            type="button"
+          ><span class="chip__label">SEND</span
+          ><span class="chip__kbd" aria-hidden="true">S</span></button>
+        </div>
+      </div>
     </header>
   </body>
 </html>

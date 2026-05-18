@@ -74,13 +74,20 @@ button {
   grid-template-rows: 24px 32px;
 }
 
+/* Row 1 — three semantic zones in one flex line.
+ *   [brand]  · [config group]   ……spacer……   [meta overlays]
+ * Brand and config sit on the LEFT (logically grouped: identity + session
+ * settings). Meta overlays anchor the RIGHT. The space between them is
+ * deliberate negative space — not "wasted", it gives the eye a place to
+ * rest between the two semantic clusters (impeccable: whitespace balance,
+ * hierarchy via spacing not by adding chrome). */
 .chrome__bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   padding: 0 10px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-elevated);
+  gap: 8px;
 }
 
 .chrome__brand {
@@ -90,6 +97,44 @@ button {
   font-weight: 700;
   font-size: 10px;
   color: var(--fg);
+  flex: 0 0 auto;
+}
+
+/* Config group lives BESIDE brand. The .chrome__bar's `space-between`
+ * was replaced with explicit `margin-left: auto` on meta so the config
+ * block stays glued to the brand zone instead of drifting toward
+ * center. Visually: identity + settings = one cluster, meta = another. */
+.chrome__config {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/* No-key state — the entire Deepgram-dependent surface goes silent.
+ * LSTN (row 2) and MULTI (row 1 config) hide; CAT and SEND stay because
+ * they operate on the AI input independently of the listen pipeline.
+ * Using `display: none` (not visibility: hidden) so the slots collapse —
+ * a deliberately empty chip slot would read as "broken state" rather
+ * than "feature requires setup". */
+body.no-key .chip--listen,
+body.no-key .chip--lang {
+  display: none;
+}
+/* Also drop the divider in row 1 when MULTI disappears — without MULTI
+ * the divider would dangle next to CAT, breaking the rhythm. */
+body.no-key .chrome__divider {
+  display: none;
+}
+.chrome__divider {
+  color: var(--fg-faint);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  margin: 0 2px;
 }
 
 .chrome__bracket {
@@ -101,14 +146,51 @@ button {
   letter-spacing: 0.12em;
 }
 
-.chrome__sep {
+/* Stealth-mode shortcut hint. Lives inside .chrome__brand so it sits next
+ * to the [DEVOPS] mark without competing with the right-aligned meta slot
+ * (REV / STEALTH / LINK overlays). Faint by default, shifts to accent
+ * while stealth is active so the hint reads as "this is what you pressed". */
+.chrome__hotkey {
+  margin-left: 4px;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   color: var(--fg-faint);
-  margin: 0 2px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  border-radius: 2px;
+  transition: color 220ms var(--ease-out),
+    border-color 220ms var(--ease-out),
+    background-color 220ms var(--ease-out);
 }
 
-.chrome__unit {
-  color: var(--fg-dim);
-  font-weight: 500;
+body.stealth-on .chrome__hotkey {
+  color: var(--accent);
+  border-color: rgba(255, 42, 42, 0.45);
+  background: rgba(255, 42, 42, 0.06);
+}
+
+/* Row 2 — tabs (left, flex) + action chips (right, auto width). The
+ * actions block sits in its own slot so absolutely-positioned overlays in
+ * row 1 (STEALTH, LINKING) can't overlap it. */
+.chrome__row2 {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* Row 2 actions cluster — only LSTN + SEND now (configs moved to row 1).
+ * Bumped gap from 4 → 8px so each chip has its own visual island. With
+ * 5 chips this would have looked dense; with 2, it should feel deliberate. */
+.chrome__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
 }
 
 .chrome__meta {
@@ -120,6 +202,12 @@ button {
   color: var(--fg-dim);
   min-width: 120px;
   justify-content: flex-end;
+  /* Auto-margin pushes meta to the right edge while letting the brand +
+   * config group stay glued to the left. Replaces the previous
+   * `justify-content: space-between` on .chrome__bar which would have
+   * centered the chips awkwardly between brand and meta. */
+  margin-left: auto;
+  flex: 0 0 auto;
 }
 
 /* REV, STEALTH, LINK share the same right-aligned slot. REV lives in normal
@@ -138,19 +226,30 @@ button {
   position: absolute;
   right: 0;
   top: 50%;
-  transform: translateY(-50%) scale(0.95);
+  /* Hidden state: nudged 6px right + slightly down-scaled. When the state
+   * activates, both slide left to anchor AND scale to full size. Two
+   * channels (opacity + transform) reading the same message is
+   * stronger than opacity alone — but kept under 6px so it never feels
+   * "animated for its own sake". */
+  transform: translate(6px, -50%) scale(0.94);
   white-space: nowrap;
   pointer-events: none;
-  transition: opacity 220ms var(--ease-out),
-    transform 240ms var(--ease-out);
+  opacity: 0;
+  transition: opacity 240ms var(--ease-out),
+    transform 280ms var(--ease-out);
   will-change: opacity, transform;
 }
 
 body.stealth-on .chrome__stealth,
 body.linking .chrome__link {
-  transform: translateY(-50%) scale(1);
+  opacity: 1;
+  transform: translate(0, -50%) scale(1);
 }
 
+/* Active-state pulse. Lives inside `.chrome__stealth` so it inherits
+ * the overlay's slide-in and is only visible when stealth is on (no
+ * permanent idle blink in the default state). Sized to read alongside
+ * the [STEALTH] text without dominating it. */
 .chrome__dot {
   width: 6px;
   height: 6px;
@@ -158,6 +257,7 @@ body.linking .chrome__link {
   display: inline-block;
   animation: dot-pulse 1.4s var(--ease-out) infinite;
   will-change: opacity, transform;
+  flex-shrink: 0;
 }
 
 /* Pulse with subtle scale anchor — gives depth vs flat opacity blink. */
@@ -180,16 +280,22 @@ body.linking .chrome__link {
 .chrome__stealth {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   color: var(--accent);
   font-weight: 800;
   letter-spacing: 0.22em;
-  opacity: 0;
 }
 
-.chrome__rev { opacity: 1; }
-
-body.stealth-on .chrome__rev { opacity: 0; }
-body.stealth-on .chrome__stealth { opacity: 1; }
+/* REV is in normal flow; STEALTH and LINKING overlay it via absolute
+ * positioning. Hide REV when either overlay is active so they don't
+ * stack visually. Opacity transition on REV mirrors the overlay's
+ * fade-in for symmetry. */
+.chrome__rev {
+  opacity: 1;
+  transition: opacity 220ms var(--ease-out);
+}
+body.stealth-on .chrome__rev,
+body.linking .chrome__rev { opacity: 0; }
 
 body.stealth-on .chrome__bar {
   border-bottom-color: var(--accent);
@@ -204,7 +310,9 @@ body.stealth-on .chrome__bar {
 /* Default state: everything pre-rendered as invisible. Prevents any flash of
  * fully-rendered chrome if CSS lands before JS adds the boot class. */
 .chrome__brand,
+.chrome__config,
 .chrome__meta,
+.chrome__actions,
 .tab {
   opacity: 0;
   will-change: opacity, transform, filter;
@@ -271,8 +379,19 @@ body.booted .chrome__brand {
   animation: cs-fade-in 0.32s var(--ease-out) 0.08s both;
 }
 
+/* Config zone arrives between brand and meta in the boot cascade — settings
+ * settle in BEFORE the live indicators on the right, so the user sees
+ * "identity + config" appear first, then state. */
+body.booted .chrome__config {
+  animation: cs-fade-in 0.32s var(--ease-out) 0.22s both;
+}
+
 body.booted .chrome__meta {
   animation: cs-fade-in 0.32s var(--ease-out) 0.4s both;
+}
+
+body.booted .chrome__actions {
+  animation: cs-fade-in 0.32s var(--ease-out) 0.45s both;
 }
 
 body.booted .tab {
@@ -332,6 +451,44 @@ body.linking .tab:not(.tab--active) {
   transition: color 200ms var(--ease-out);
 }
 
+/* ─── Compact-width fit ────────────────────────────────────────── */
+/* The chrome webview is 430px wide when Listen Mode is off and 620px
+ * when on. The default (620-targeted) sizing overflows at 430 — the
+ * chrome bar has `overflow: hidden` so REV/STEALTH/LINK overlays get
+ * clipped on the right edge. This block tightens the config tier and
+ * the meta min-width so everything fits at 430 without sacrificing the
+ * roomy feel at 620. Targets max-width: 500 to safely include the 430
+ * webview viewport while staying well below 620. */
+@media (max-width: 500px) {
+  /* Meta only needs room for its widest overlay (STEALTH ≈ 90px).
+   * 120 was a leftover from when meta carried more elements. */
+  .chrome__meta { min-width: 88px; gap: 4px; }
+
+  /* Config zone packs tighter: smaller internal gap, no divider margin,
+   * smaller prefix, less chip padding. Visually still legible — the
+   * kbd hints stay the same dimensions; only the surrounding padding
+   * compresses. */
+  .chrome__config { gap: 4px; }
+  .chrome__divider { margin: 0; }
+  .chrome__prefix {
+    margin-left: 0;
+    padding: 0 4px;
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  .chip--config { padding: 0 3px; }
+  .chip--config .chip__kbd { margin-left: 3px; }
+
+  /* Bring lang min-width down — at compact-tier sizes MULTI fits in
+   * ~52px including its kbd, and ES/EN don't shrink enough to jitter
+   * neighbors at this smaller floor. */
+  .chip--lang { min-width: 56px; }
+
+  /* The chrome-bar's outer gap (between brand-config-meta clusters) was
+   * 8 — at narrow width even that adds up. Drop to 6. */
+  .chrome__bar { gap: 6px; padding: 0 8px; }
+}
+
 /* ─── Reduced motion ─────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -341,7 +498,9 @@ body.linking .tab:not(.tab--active) {
   }
   /* Keep opacity transitions for state legibility, kill movement entirely. */
   body.booted .chrome__brand,
+  body.booted .chrome__config,
   body.booted .chrome__meta,
+  body.booted .chrome__actions,
   body.booted .tab {
     animation: cs-fade-in 0.001ms linear forwards !important;
     transform: none !important;
@@ -430,4 +589,160 @@ body.linking .tab:not(.tab--active) {
 
 .tab--active .tab__id {
   color: var(--accent);
+}
+
+/* Listen Mode chrome chips ---------------------------------------- */
+.chip {
+  background: transparent;
+  border: 0;
+  color: var(--fg-dim);
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 0 6px;
+  -webkit-app-region: no-drag;
+  transition: color 200ms var(--ease-out),
+    transform 140ms var(--ease-out);
+  transform-origin: center;
+  will-change: transform;
+}
+.chip:hover { color: var(--fg); }
+/* Press feedback — every tappable element must answer the press.
+ * Subtle scale (0.97) is enough; bigger looks gimmicky. */
+.chip:active { transform: scale(0.96); }
+
+.chip--listen[aria-pressed="true"] {
+  color: var(--accent);
+  /* Heartbeat: scale + opacity together. Pure opacity blink reads
+   * "decorative"; adding scale anchors it as a vital signal. Custom
+   * ease-in-out (curve 0.77, 0, 0.175, 1) gives the pulse a deliberate
+   * push-pause rhythm instead of mechanical linearity. */
+  animation: chip-heartbeat 1.4s var(--ease-in-out) infinite;
+}
+
+/* CAT chip — append mode toggle. Same red treatment as LSTN to signal
+ * "active state, will affect inject behavior", but NO heartbeat. CAT is
+ * a set-and-forget mode, not a live process — a pulse would over-claim
+ * attention while the user is reading the meeting feed. */
+.chip--cat[aria-pressed="true"] {
+  color: var(--accent);
+}
+.chip--cat[aria-pressed="true"] .chip__kbd {
+  color: var(--accent);
+  border-color: rgba(255, 42, 42, 0.45);
+}
+
+/* SEND chip — action button. No persistent state, just a 480ms red
+ * flash on every press to confirm the submit fired. Same animation
+ * shape as the teleprompter inject flash so the language is consistent:
+ * "red pulse = you sent something downstream". */
+.chip--send.is-firing {
+  animation: chip-send-flash 480ms var(--ease-out);
+}
+@keyframes chip-send-flash {
+  0%   { color: var(--fg-dim); }
+  20%  { color: var(--accent); }
+  100% { color: var(--fg-dim); }
+}
+.chip--send.is-firing .chip__kbd {
+  animation: chip-send-kbd 480ms var(--ease-out);
+}
+@keyframes chip-send-kbd {
+  0%   { color: var(--fg-faint); border-color: var(--border-strong); }
+  20%  { color: var(--accent);   border-color: rgba(255, 42, 42, 0.45); }
+  100% { color: var(--fg-faint); border-color: var(--border-strong); }
+}
+@keyframes chip-heartbeat {
+  0%, 100% { opacity: 1;   transform: scale(1); }
+  50%      { opacity: 0.55; transform: scale(0.94); }
+}
+
+/* MULTI label crossfade — when the user cycles ES/EN/MULTI we toggle
+ * `.chip--lang.is-swapping` for one frame; the label blurs+fades out,
+ * the new text mounts, then blurs back in. Masks the textContent swap
+ * (Emil: blur bridges crossfade so the eye doesn't see two distinct
+ * objects overlap). */
+.chip--lang .chip__label {
+  display: inline-block;
+  transition: opacity 160ms var(--ease-out),
+    filter 160ms var(--ease-out);
+}
+.chip--lang.is-swapping .chip__label {
+  opacity: 0;
+  filter: blur(3px);
+}
+
+/* In the config tier (row 1) the language chip is more compact —
+ * 64px reserve covers the widest variant ("MULTI" + kbd) so cycling
+ * to ES/EN doesn't jitter neighboring chips while staying snug. */
+.chip--lang { min-width: 64px; text-align: left; }
+
+/* Inline kbd badge inside chips — single-character shortcut hint shown
+ * permanently so users don't need to open the help panel for the two
+ * most-pressed actions. Faint, monospace, lifted into a chip-of-its-own.
+ * The hint flips to accent red while the listen chip is active so it
+ * reads as "this is what you pressed". */
+.chip__kbd {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--fg-faint);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  border-radius: 2px;
+  transition: color 220ms var(--ease-out),
+    border-color 220ms var(--ease-out);
+}
+.chip:hover .chip__kbd { color: var(--fg-dim); }
+.chip--listen[aria-pressed="true"] .chip__kbd {
+  color: var(--accent);
+  border-color: rgba(255, 42, 42, 0.45);
+}
+
+/* Static prefix legend. The single reminder that every single-letter
+ * inline kbd (`L`, `G`, `A`, `S`, `C`) and tab digit (`01/02/03`) is
+ * reached with this modifier combo. Non-interactive — explicitly NOT a
+ * button. Subtle default tone so it reads as a label, not a control. */
+.chrome__prefix {
+  margin-left: 2px;
+  padding: 1px 6px;
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--fg-faint);
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  border-radius: 2px;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ─── Config-tier chip variant ──────────────────────────────────── */
+/* Row-1 chips (MULTI, CAT) sit in the "session settings" zone next to
+ * the brand. They're lower in the operational hierarchy than LSTN/SEND
+ * (row 2), so we desaturate them slightly: smaller base color contrast,
+ * tighter horizontal padding, and a faint underline-style baseline.
+ * When CAT becomes active (aria-pressed), the existing accent rules
+ * still apply — settings can still grab attention when they need to. */
+.chip--config {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  padding: 0 4px;
+  opacity: 0.82;
+  transition: opacity 200ms var(--ease-out),
+    color 200ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+.chip--config:hover { opacity: 1; }
+.chip--config[aria-pressed="true"] { opacity: 1; }
+.chip--config .chip__kbd {
+  margin-left: 4px;
+  font-size: 7.5px;
+  padding: 0 3px;
 }

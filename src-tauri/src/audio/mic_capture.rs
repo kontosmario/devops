@@ -151,7 +151,12 @@ impl MicCapture {
             let _: () = msg_send![engine, prepare];
             let mut error: id = nil;
             let started: BOOL = msg_send![engine, startAndReturnError: &mut error];
-            if !bool::from(started) {
+            // BOOL is `bool` on arm64 but `i8` on x86_64. `bool::from(BOOL)`
+            // only impls for the arm64 variant, breaking the Intel cross-
+            // compile. `started == NO` is the portable check the rest of
+            // the codebase (recognizer.rs) already uses — NO is typed as
+            // BOOL so both sides match on either arch.
+            if started == NO {
                 let _: () = msg_send![input_node, removeTapOnBus: 0u64];
                 let _: () = msg_send![pool, drain];
                 return Err("AVAudioEngine startAndReturnError failed".into());
@@ -193,7 +198,9 @@ impl Drop for MicCapture {
                 );
             }
         }
-        // Note: NO == 0 mapping. The `bool::from(started)` above suffices.
+        // Silence unused-import warning on builds that don't reach the
+        // NO comparison through a particular path. Numeric `started == 0`
+        // is the actual portable check above.
         let _ = NO;
     }
 }

@@ -17,10 +17,24 @@ import CoreGraphics
 setvbuf(stdout, nil, _IOLBF, 0)
 setvbuf(stderr, nil, _IOLBF, 0)
 
+// Emit a machine-readable JSON Lines event on stdout. Each call writes a single
+// JSON object followed by `\n` — designed for the parent Tauri process to parse.
+func emit(_ obj: [String: Any]) {
+    guard let data = try? JSONSerialization.data(withJSONObject: obj),
+          let s = String(data: data, encoding: .utf8) else { return }
+    print(s)
+}
+
 // MARK: - Config
 
 let sampleRate: Int = 16000
-let language: String = "multi"       // nova-3 autodetects per utterance (es, en, pt, etc.)
+let language: String = {
+    let args = CommandLine.arguments
+    if let idx = args.firstIndex(of: "--language"), idx + 1 < args.count {
+        return args[idx + 1]
+    }
+    return "multi"
+}()
 let model: String = "nova-3"         // current Deepgram flagship, multi-language
 
 // Client-side voice activity detection. Audio below this peak is treated as
@@ -133,7 +147,7 @@ final class DeepgramClient: NSObject, URLSessionWebSocketDelegate {
             guard let self = self else { return }
             switch result {
             case .failure(let err):
-                fputs("[ws] receive error: \(err.localizedDescription)\n", stderr)
+                emit(["type": "error", "message": "ws receive: \(err.localizedDescription)"])
                 self.scheduleReconnect()
             case .success(let msg):
                 switch msg {
@@ -156,7 +170,8 @@ final class DeepgramClient: NSObject, URLSessionWebSocketDelegate {
             self.isOpen = false
             self.reconnectAttempts += 1
             let delay = min(Double(self.reconnectAttempts), 5.0)
-            print("[ws] reconnecting in \(String(format: "%.1f", delay))s (attempt #\(self.reconnectAttempts))")
+            emit(["type": "status", "event": "ws_reconnecting",
+                  "details": "delay=\(delay) attempt=\(self.reconnectAttempts)"])
             DispatchQueue.global().asyncAfter(deadline: .now() + delay) { [weak self] in
                 self?.connect()
             }
@@ -216,7 +231,7 @@ final class DeepgramClient: NSObject, URLSessionWebSocketDelegate {
                         }
                         questionCountBySpeaker[sp, default: 0] += 1
                         let count = questionCountBySpeaker[sp] ?? 0
-                        print("❓ S\(sp) [#\(count)]: \(sentence)")
+                        emit(["type": "question", "speaker": sp, "count": count, "text": sentence])
                     }
                 }
             }
@@ -234,7 +249,7 @@ final class DeepgramClient: NSObject, URLSessionWebSocketDelegate {
             }
             self.task?.send(.data(data)) { err in
                 if let e = err {
-                    fputs("[ws] send error: \(e.localizedDescription)\n", stderr)
+                    emit(["type": "error", "message": "ws send: \(e.localizedDescription)"])
                 }
             }
         }
@@ -248,7 +263,7 @@ final class DeepgramClient: NSObject, URLSessionWebSocketDelegate {
             let msg = #"{"type":"KeepAlive"}"#
             task.send(.string(msg)) { err in
                 if let e = err {
-                    fputs("[ws] keepalive error: \(e.localizedDescription)\n", stderr)
+                    emit(["type": "error", "message": "ws keepalive: \(e.localizedDescription)"])
                 }
             }
         }
@@ -261,7 +276,7 @@ final class DeepgramClient: NSObject, URLSessionWebSocketDelegate {
         queue.async {
             self.isOpen = true
             self.reconnectAttempts = 0
-            print("[ws] connected — model=\(model) lang=\(language) rate=\(sampleRate)Hz")
+            emit(["type": "status", "event": "ws_open", "details": "model=\(model)"])
             let pending = self.pendingAudio
             self.pendingAudio.removeAll()
             for d in pending {
@@ -275,7 +290,8 @@ final class DeepgramClient: NSObject, URLSessionWebSocketDelegate {
                     didCloseWith closeCode: URLSessionWebSocketTask.CloseCode,
                     reason: Data?) {
         let reasonStr = reason.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-        print("[ws] closed code=\(closeCode.rawValue) reason=\(reasonStr)")
+        emit(["type": "status", "event": "ws_closed",
+              "details": "code=\(closeCode.rawValue) reason=\(reasonStr)"])
         scheduleReconnect()
     }
 }
@@ -305,7 +321,7 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         // us whether the grant is real. CGRequestScreenCaptureAccess() is still
         // called as a no-op-if-granted way to surface the first-time prompt.
         let preflight = CGRequestScreenCaptureAccess()
-        print("[capture] CGRequestScreenCaptureAccess (informational) = \(preflight)")
+        emit(["type": "status", "event": "preflight", "details": "preflight=\(preflight)"])
 
         // Probe SCShareableContent — this is what truly fails if TCC denies us.
         let content: SCShareableContent
@@ -318,18 +334,21 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             // -3801 / TCC errors mean access is genuinely denied. Anything else
             // is unexpected and we surface it as-is.
             if ns.code == -3801 || ns.localizedDescription.contains("TCC") {
+                let msg = "Screen Recording denied by macOS. Add DeepgramLive to System Settings → Privacy & Security → Screen Recording (path: ~/apps/devops-spike/deepgram-live/build/DeepgramLive.app), QUIT this process completely, then relaunch ./run.sh. Sequoia is strict — the toggle must be on BEFORE this process starts."
+                emit(["type": "error", "message": msg])
                 throw NSError(domain: "deepgramlive", code: 2, userInfo: [
-                    NSLocalizedDescriptionKey:
-                        "Screen Recording denied by macOS. Add DeepgramLive to System Settings → Privacy & Security → Screen Recording (path: ~/apps/devops-spike/deepgram-live/build/DeepgramLive.app), QUIT this process completely, then relaunch ./run.sh. Sequoia is strict — the toggle must be on BEFORE this process starts."
+                    NSLocalizedDescriptionKey: msg
                 ])
             }
+            emit(["type": "error", "message": "SCK probe: \(error.localizedDescription)"])
             throw error
         }
         guard let display = content.displays.first else {
             throw NSError(domain: "deepgramlive", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "no SCDisplay available"])
         }
-        print("[capture] using display \(display.displayID) \(display.width)x\(display.height)")
+        emit(["type": "status", "event": "display_picked",
+              "details": "id=\(display.displayID) \(display.width)x\(display.height)"])
 
         let config = SCStreamConfiguration()
         config.capturesAudio = true
@@ -348,7 +367,8 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: bufferQueue)
         try await stream.startCapture()
         self.stream = stream
-        print("[capture] started — opening Deepgram WS now that audio is flowing")
+        emit(["type": "status", "event": "capture_started",
+              "details": "lang=\(language) sampleRate=\(sampleRate)"])
         // Connect to Deepgram only after capture is live, so the WS doesn't time
         // out for lack of audio while we wait for TCC / startCapture.
         dg.connect()
@@ -370,7 +390,7 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        fputs("[capture] stream stopped with error: \(error)\n", stderr)
+        emit(["type": "error", "message": "capture stopped: \(error.localizedDescription)"])
         exit(3)
     }
 
@@ -409,8 +429,10 @@ final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             if silencedBuffersDropped % 100 == 0 {
                 let voicedPct = Double(voicedBuffersSent) /
                                 max(1, Double(voicedBuffersSent + silencedBuffersDropped)) * 100
-                fputs(String(format: "[vad] dropped=%d sent=%d voiced=%.1f%%\n",
-                             silencedBuffersDropped, voicedBuffersSent, voicedPct), stderr)
+                emit(["type": "vad",
+                      "dropped": silencedBuffersDropped,
+                      "sent": voicedBuffersSent,
+                      "voicedPct": voicedPct])
             }
             return
         }
@@ -444,7 +466,7 @@ Task {
     do {
         try await capture.start()
     } catch {
-        fputs("ERROR starting capture: \(error.localizedDescription)\n", stderr)
+        emit(["type": "error", "message": "starting capture: \(error.localizedDescription)"])
         exit(1)
     }
 }

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>API KEY</title>
+    <link rel="stylesheet" href="config.css" />
+    <script type="module" src="/config.js" defer></script>
+  </head>
+  <body>
+    <header class="cfg__head" data-tauri-drag-region>
+      <span class="cfg__brand">
+        <span class="cfg__bracket">[</span
+        ><span class="cfg__label">DEEPGRAM</span
+        ><span class="cfg__bracket">]</span>
+        <span class="cfg__sep">//</span>
+        <span class="cfg__unit">API&nbsp;KEY</span>
+      </span>
+      <span class="cfg__status" id="status">
+        <span class="cfg__dot" id="statusDot"></span>
+        <span id="statusText">CHECKING…</span>
+      </span>
+    </header>
+
+    <main class="cfg__body">
+      <section class="cfg__state" id="statePanel" data-state="checking" aria-live="polite">
+        <div class="cfg__state-row">
+          <span class="cfg__state-tag" id="stateTag">
+            <span class="cfg__bracket">[</span><span id="stateTagLabel">…</span><span class="cfg__bracket">]</span>
+          </span>
+          <span class="cfg__state-masked" id="stateMasked"></span>
+        </div>
+        <p class="cfg__state-msg" id="stateMsg">CHECKING STORED KEY…</p>
+      </section>
+
+      <label class="cfg__field">
+        <span class="cfg__field-label" id="fieldLabel">KEY</span>
+        <input
+          type="password"
+          class="cfg__input"
+          id="keyInput"
+          placeholder="paste your 40-char Deepgram key"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+      </label>
+
+      <div class="cfg__row cfg__row--meta">
+        <button class="cfg__toggle" id="showBtn" type="button" aria-pressed="false">
+          <span class="cfg__bracket">[</span><span id="showLabel">SHOW</span><span class="cfg__bracket">]</span>
+        </button>
+        <span class="cfg__hint" id="hint"></span>
+      </div>
+
+      <div class="cfg__row cfg__row--actions">
+        <button class="cfg__btn cfg__btn--ghost" id="clearBtn" type="button">CLEAR</button>
+        <div class="cfg__spacer"></div>
+        <button class="cfg__btn cfg__btn--ghost" id="cancelBtn" type="button">CANCEL</button>
+        <button class="cfg__btn cfg__btn--primary" id="saveBtn" type="button"><span id="saveLabel">SAVE</span></button>
+      </div>
+    </main>
+  </body>
+</html>

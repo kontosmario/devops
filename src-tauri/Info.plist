@@ -5,11 +5,17 @@
   <key>CFBundleIdentifier</key>
   <string>com.devops.spike</string>
   <key>CFBundleName</key>
-  <string>DevOpsSpike</string>
+  <string>DevOps Spike</string>
   <key>CFBundleDisplayName</key>
   <string>DevOps Spike</string>
+  <!--
+    Must match the Cargo crate name (src-tauri/Cargo.toml [package].name).
+    Previously was "DevOpsSpike" (leftover from run.sh dev script which
+    renamed the binary). For tauri-bundle this caused "executable missing"
+    because tauri leaves the binary at MacOS/devops-spike.
+  -->
   <key>CFBundleExecutable</key>
-  <string>DevOpsSpike</string>
+  <string>devops-spike</string>
   <key>CFBundleVersion</key>
   <string>0.1.0</string>
   <key>CFBundleShortVersionString</key>
@@ -18,8 +24,14 @@
   <string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
+  <!--
+    Lowered from 14.4 to 12.3 so the same binary runs on macOS Monterey
+    where Listen Mode (ScreenCaptureKit's macOS-13+ APIs) is gracefully
+    disabled via runtime check. Modern macOS users see no behavioral
+    change — this floor only governs whether launchd refuses to start.
+  -->
   <key>LSMinimumSystemVersion</key>
-  <string>14.4</string>
+  <string>12.3</string>
   <key>LSUIElement</key>
   <true/>
   <key>NSHighResolutionCapable</key>

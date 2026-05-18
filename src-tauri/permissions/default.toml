@@ -1,0 +1,185 @@
+"$schema" = "../gen/schemas/desktop-schema.json"
+
+# App-level command permissions. Tauri 2 requires explicit allow-* for every
+# custom command once any permission file exists in this directory — creating
+# even one permission disables the implicit-allow that used to cover local
+# webviews. So every #[tauri::command] must be listed here.
+
+[default]
+description = "Default permissions for the app"
+permissions = [
+    "allow-window-ready",
+    "allow-start-drag",
+    "allow-switch-service",
+    "allow-get-initial-service",
+    "allow-start-meeting",
+    "allow-stop-meeting",
+    "allow-start-listen",
+    "allow-stop-listen",
+    "allow-set-listen-language",
+    "allow-get-listen-state",
+    "allow-get-permissions-status",
+    "allow-open-permission-settings",
+    "allow-toggle-teleprompter",
+    "allow-inject-into-ai",
+    "allow-clear-ai-input",
+    "allow-focus-ai-input",
+    "allow-submit-ai-input",
+    "allow-get-inject-mode",
+    "allow-set-inject-mode",
+    "allow-open-popup",
+    "allow-popup-post-message",
+    "allow-popup-close",
+    "allow-get-api-key-status",
+    "allow-set-api-key",
+    "allow-clear-api-key",
+    "allow-open-api-key-config",
+    "allow-close-api-key-config",
+    "allow-resize-api-key-config",
+    "allow-is-listen-supported",
+]
+
+[[permission]]
+identifier = "allow-window-ready"
+description = "Allow the window_ready command"
+commands.allow = ["window_ready"]
+
+[[permission]]
+identifier = "allow-start-drag"
+description = "Allow the start_drag command"
+commands.allow = ["start_drag"]
+
+[[permission]]
+identifier = "allow-switch-service"
+description = "Allow the switch_service command"
+commands.allow = ["switch_service"]
+
+[[permission]]
+identifier = "allow-get-initial-service"
+description = "Allow the get_initial_service command"
+commands.allow = ["get_initial_service"]
+
+[[permission]]
+identifier = "allow-start-meeting"
+description = "Allow the start_meeting command"
+commands.allow = ["start_meeting"]
+
+[[permission]]
+identifier = "allow-stop-meeting"
+description = "Allow the stop_meeting command"
+commands.allow = ["stop_meeting"]
+
+[[permission]]
+identifier = "allow-start-listen"
+description = "Allow the start_listen command"
+commands.allow = ["start_listen"]
+
+[[permission]]
+identifier = "allow-stop-listen"
+description = "Allow the stop_listen command"
+commands.allow = ["stop_listen"]
+
+[[permission]]
+identifier = "allow-set-listen-language"
+description = "Allow the set_listen_language command"
+commands.allow = ["set_listen_language"]
+
+[[permission]]
+identifier = "allow-get-listen-state"
+description = "Allow the get_listen_state command"
+commands.allow = ["get_listen_state"]
+
+[[permission]]
+identifier = "allow-get-permissions-status"
+description = "Allow the get_permissions_status command"
+commands.allow = ["get_permissions_status"]
+
+[[permission]]
+identifier = "allow-open-permission-settings"
+description = "Allow the open_permission_settings command"
+commands.allow = ["open_permission_settings"]
+
+[[permission]]
+identifier = "allow-toggle-teleprompter"
+description = "Allow the toggle_teleprompter command"
+commands.allow = ["toggle_teleprompter"]
+
+[[permission]]
+identifier = "allow-inject-into-ai"
+description = "Allow the inject_into_ai command"
+commands.allow = ["inject_into_ai"]
+
+[[permission]]
+identifier = "allow-clear-ai-input"
+description = "Allow the clear_ai_input command"
+commands.allow = ["clear_ai_input"]
+
+[[permission]]
+identifier = "allow-focus-ai-input"
+description = "Allow the focus_ai_input command"
+commands.allow = ["focus_ai_input"]
+
+[[permission]]
+identifier = "allow-submit-ai-input"
+description = "Allow programmatically clicking the AI send button"
+commands.allow = ["submit_ai_input"]
+
+[[permission]]
+identifier = "allow-get-inject-mode"
+description = "Allow reading the current inject mode (replace vs append)"
+commands.allow = ["get_inject_mode"]
+
+[[permission]]
+identifier = "allow-set-inject-mode"
+description = "Allow toggling the inject mode (replace vs append)"
+commands.allow = ["set_inject_mode"]
+
+[[permission]]
+identifier = "allow-open-popup"
+description = "Allow creating an OAuth popup webview window"
+commands.allow = ["open_popup"]
+
+[[permission]]
+identifier = "allow-popup-post-message"
+description = "Allow relaying postMessage from popup to parent"
+commands.allow = ["popup_post_message"]
+
+[[permission]]
+identifier = "allow-popup-close"
+description = "Allow closing a popup webview window"
+commands.allow = ["popup_close"]
+
+[[permission]]
+identifier = "allow-get-api-key-status"
+description = "Allow reading API key configuration status (masked)"
+commands.allow = ["get_api_key_status"]
+
+[[permission]]
+identifier = "allow-set-api-key"
+description = "Allow setting the Deepgram API key"
+commands.allow = ["set_api_key"]
+
+[[permission]]
+identifier = "allow-clear-api-key"
+description = "Allow clearing the stored Deepgram API key"
+commands.allow = ["clear_api_key"]
+
+[[permission]]
+identifier = "allow-open-api-key-config"
+description = "Allow opening the API key config window"
+commands.allow = ["open_api_key_config"]
+
+[[permission]]
+identifier = "allow-close-api-key-config"
+description = "Allow closing the API key config window from inside it"
+commands.allow = ["close_api_key_config"]
+
+[[permission]]
+identifier = "allow-resize-api-key-config"
+description = "Allow the config webview to resize its window to fit content"
+commands.allow = ["resize_api_key_config"]
+
+[[permission]]
+identifier = "allow-is-listen-supported"
+description = "Allow reading whether the host macOS can run Listen Mode"
+commands.allow = ["is_listen_supported"]
