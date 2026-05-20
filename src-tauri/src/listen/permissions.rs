@@ -12,6 +12,7 @@ use cocoa::foundation::NSString;
 #[cfg(target_os = "macos")]
 use objc::{class, msg_send, sel, sel_impl};
 
+#[cfg(target_os = "macos")]
 fn av_status_string(value: i64) -> &'static str {
     match value {
         0 => "not-determined",
@@ -32,7 +33,16 @@ pub fn microphone_status() -> &'static str {
         let s: i64 = msg_send![cls, authorizationStatusForMediaType: media];
         av_status_string(s)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        // Windows desktop apps (non-MSIX) don't get gated at the OS level for
+        // WASAPI capture in the same way macOS does. The user-facing "allow
+        // apps to access mic" toggle in ms-settings:privacy-microphone is the
+        // closest analogue and we don't have a cheap probe for it here.
+        // Report "granted" so the onboarding flow doesn't false-block the user.
+        "granted"
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     { "unsupported" }
 }
 
@@ -44,7 +54,13 @@ pub fn screen_capture_status() -> &'static str {
         }
         if CGPreflightScreenCaptureAccess() { "granted" } else { "denied" }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        // Windows has no TCC equivalent for system audio loopback — apps can
+        // open WASAPI loopback on the default render endpoint without prompt.
+        "granted"
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     { "unsupported" }
 }
 
@@ -56,22 +72,51 @@ pub fn accessibility_status() -> &'static str {
         }
         if AXIsProcessTrusted() { "granted" } else { "denied" }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        // Win32 global hotkeys (RegisterHotKey / Tauri global-shortcut) don't
+        // require Accessibility permission. Always granted.
+        "granted"
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     { "unsupported" }
 }
 
 pub fn open_settings(which: &str) {
-    let url = match which {
-        "microphone" => {
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
-        }
-        "screen" => {
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-        }
-        "accessibility" => {
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        }
-        _ => return,
-    };
-    let _ = std::process::Command::new("open").arg(url).status();
+    #[cfg(target_os = "macos")]
+    {
+        let url = match which {
+            "microphone" => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+            }
+            "screen" => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+            }
+            "accessibility" => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            }
+            _ => return,
+        };
+        let _ = std::process::Command::new("open").arg(url).status();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let uri = match which {
+            "microphone" => "ms-settings:privacy-microphone",
+            // No direct screen-recording panel on Windows; closest is the
+            // general privacy app permissions page.
+            "screen" => "ms-settings:privacy",
+            // No exact analogue; ease-of-access is the closest "accessibility"
+            // panel users associate with the term.
+            "accessibility" => "ms-settings:easeofaccess",
+            _ => return,
+        };
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", uri])
+            .status();
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = which;
+    }
 }

@@ -8,15 +8,15 @@
     <script type="module" src="/main.js" defer></script>
   </head>
   <body>
-    <header class="chrome" data-tauri-drag-region>
-      <div class="chrome__bar" data-tauri-drag-region>
+    <header class="chrome">
+      <div class="chrome__bar">
         <!--
           Row 1 — identity (left) + session config (left-of-center) + live
           state overlays (right). MULTI/CAT/prefix live here because they
           are set-and-forget toggles; promoting them out of row 2 frees the
           operational row (tabs + LSTN + SEND) from being visually crowded.
         -->
-        <div class="chrome__brand" data-tauri-drag-region>
+        <div class="chrome__brand">
           <span class="chrome__bracket">[</span
           ><span class="chrome__label">DEVOPS</span
           ><span class="chrome__bracket">]</span>
@@ -31,7 +31,7 @@
           contrast, not via cards). Chips here are slightly desaturated
           vs row-2 chips so the eye reads "settings" not "actions".
         -->
-        <div class="chrome__config" data-tauri-drag-region>
+        <div class="chrome__config">
           <span class="chrome__divider" aria-hidden="true">·</span>
           <button
             class="chip chip--lang chip--config"
@@ -50,7 +50,7 @@
           ><span class="chip__kbd" aria-hidden="true">A</span></button>
           <span class="chrome__prefix" aria-hidden="true">⌃⌥⌘</span>
         </div>
-        <div class="chrome__meta" data-tauri-drag-region>
+        <div class="chrome__meta">
           <span class="chrome__rev">REV&nbsp;0.1</span>
           <span class="chrome__stealth" aria-hidden="true"
             ><span class="chrome__dot"></span
@@ -64,7 +64,7 @@
           >
         </div>
       </div>
-      <div class="chrome__row2" data-tauri-drag-region>
+      <div class="chrome__row2">
         <nav class="tabs" role="tablist">
           <button
             class="tab"

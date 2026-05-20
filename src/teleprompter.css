@@ -125,6 +125,16 @@ body {
 }
 
 /* ── List ───────────────────────────────────────────────────── */
+/* Scroll wrapper hosts the list + the floating "back to newest" button,
+   which is positioned relative to this box. */
+.rail__scrollwrap {
+  flex: 1 1 auto;
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .rail__list {
   list-style: none;
   flex: 1 1 auto;
@@ -210,15 +220,133 @@ body {
   color: var(--fg-muted);
   margin-bottom: 6px;
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
 }
 .rail__list li .meta .sep { color: var(--fg-dim); }
+
+/* Colored speaker dot + friendly name — instant "who said this" for a
+   non-technical user. */
+.spk-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: 0 0 auto;
+}
+.spk-name {
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--fg);
+}
+.rail__list li.is-block .spk-name { color: var(--fg-muted); }
+.rail__list li .meta .time {
+  margin-left: auto;
+  color: var(--fg-dim);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: lowercase;
+}
 
 .rail__list li .text {
   font-size: 11px;
   line-height: 1.5;
   word-break: break-word;
   color: var(--fg);
+}
+
+/* ── Block variant (recall safety net) ──────────────────────────
+   Full-utterance items emitted when the heuristic didn't fire on any
+   sentence. Visually dimmer than questions — the user knows at a glance
+   these were NOT auto-classified as questions but are clickable in case
+   the detector missed something worth injecting. */
+.rail__list li.is-block .text {
+  color: var(--fg-muted);
+  font-style: italic;
+}
+.rail__list li.is-block .meta { color: var(--fg-dim); }
+.rail__list li.is-block:first-child .meta { color: var(--fg-muted); }
+.rail__list li.is-block:hover .text { color: var(--fg); }
+
+/* ── Live line (in-progress utterance) ──────────────────────────
+   Shows the current interim transcript word-by-word so a long monologue
+   surfaces instantly instead of waiting for is_final. Updated in place; the
+   left accent bar + soft pulse signal "still being spoken". When the
+   utterance finalizes this hides and its sentences commit as chips. */
+/* Fixed height so streaming text never resizes (and thus never shifts) the
+   list below it — the live caption grows INTERNALLY, clipping older words and
+   keeping the latest anchored to the bottom. (ux: content-jumping / CLS.) */
+.rail__live {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: 66px;
+  padding: 8px 12px;
+  margin: 6px 8px 2px;
+  border: 1px solid var(--line);
+  background: var(--bg1);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rail__live[hidden] { display: none; }
+.rail__live .live-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  margin-bottom: 5px;
+}
+/* Bottom-anchored: when the utterance overflows 2 lines, the top scrolls out
+   of view and the most recent words stay visible. No JS, no layout shift. */
+.rail__live .live-text {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+/* Idle ready-state between utterances — keeps the box reserved so nothing
+   jumps when speech resumes. */
+.rail__live .live-idle {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  color: var(--fg-dim);
+  font-style: italic;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+/* Pulsing "live" dot replaces the (banned) side-stripe as the live cue. */
+.rail__live .live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 auto;
+  animation: cs-live-blink 1.2s var(--ease-out, ease) infinite;
+}
+@keyframes cs-live-blink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.35; transform: scale(0.8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail__live .live-dot, .rail__live .live-text { animation: none; }
+}
+.rail__live .live-text {
+  color: var(--fg-muted);
+  font-size: 11px;
+  line-height: 1.45;
+  word-break: break-word;
+  animation: cs-live-pulse 1.6s var(--ease-out, ease) infinite;
+}
+@keyframes cs-live-pulse {
+  0%, 100% { opacity: 0.95; }
+  50%      { opacity: 0.6; }
 }
 
 /* ── Empty state ────────────────────────────────────────────── */
@@ -231,7 +359,58 @@ body {
   letter-spacing: 0.05em;
   text-align: center;
 }
-.rail__list:empty + .rail__empty { display: block; }
+.rail__scrollwrap:has(.rail__list:empty) + .rail__empty { display: block; }
+
+/* ── Back-to-newest button ──────────────────────────────────────
+   Appears only when the user has scrolled away from the top (newest is at
+   top). Tells them how many arrived while they were reading older messages,
+   and returns them with one tap. Restrained color, full pill (no side
+   stripe), 44px-comfortable hit area, press feedback. */
+.rail__totop {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0) scale(1);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 13px;
+  min-height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg1);
+  color: var(--fg);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: default !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  z-index: 5;
+  transition: transform 160ms var(--ease-out, ease),
+    opacity 160ms var(--ease-out, ease);
+}
+.rail__totop[hidden] { display: none; }
+/* Entrance: subtle scale + lift, never from scale(0). */
+.rail__totop.is-in {
+  animation: cs-totop-in 200ms var(--ease-out, ease);
+}
+@keyframes cs-totop-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(0.95); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+.rail__totop:active {
+  transform: translateX(-50%) translateY(0) scale(0.97);
+}
+.rail__totop-arrow {
+  color: var(--accent);
+  font-weight: 800;
+  line-height: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail__totop, .rail__totop.is-in { animation: none; transition: none; }
+}
 
 /* ─── Footer kbd legend ──────────────────────────────────────────── */
 /* Always-visible shortcut reminder. Lives below the question list, fixed

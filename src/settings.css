@@ -1,0 +1,191 @@
+/* Settings window — mirrors config.css base, opacity-specific additions. */
+
+:root {
+  --bg: #0a0a0a;
+  --bg-elevated: #121212;
+  --bg-input: #161616;
+  --fg: #eaeaea;
+  --fg-dim: #7a7a7a;
+  --fg-faint: #3f3f3f;
+  --border: #1a1a1a;
+  --border-strong: #2a2a2a;
+  --accent: #ff2a2a;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  cursor: default !important;
+}
+
+html, body { height: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "JetBrains Mono", "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ─────────────────────────────────────────────────── */
+.cfg__head {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  position: relative;
+  overflow: hidden;
+}
+.cfg__head::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 2px,
+    rgba(255, 255, 255, 0.025) 2px,
+    rgba(255, 255, 255, 0.025) 3px
+  );
+  pointer-events: none;
+}
+.cfg__brand {
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  position: relative; z-index: 1;
+}
+.cfg__bracket { color: var(--accent); font-weight: 900; }
+.cfg__sep { color: var(--fg-faint); margin: 0 2px; }
+.cfg__unit { color: var(--fg-dim); font-weight: 500; }
+.cfg__label { color: var(--fg); }
+
+/* ── Body ───────────────────────────────────────────────────── */
+.cfg__body {
+  flex: 1 1 auto;
+  padding: 16px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+/* ── Setting group (one per setting) ────────────────────────── */
+.cfg__group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+}
+.cfg__group-head {
+  display: flex;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--fg-dim);
+  gap: 2px;
+}
+.cfg__group-title {
+  color: var(--fg);
+  font-weight: 700;
+  margin-right: auto;
+}
+.cfg__group-value {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+.cfg__group-hint {
+  color: var(--fg-dim);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  line-height: 1.45;
+  text-transform: none;
+}
+
+/* ── Slider ─────────────────────────────────────────────────── */
+.cfg__slider {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 4px;
+  background: var(--fg-faint);
+  border-radius: 2px;
+  outline: none;
+  cursor: default !important;
+}
+.cfg__slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: default !important;
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.cfg__slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* ── Action row ─────────────────────────────────────────────── */
+.cfg__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cfg__row--actions { margin-top: auto; padding-top: 4px; }
+.cfg__spacer { flex: 1 1 auto; }
+
+.cfg__btn {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 1px solid var(--fg-faint);
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  padding: 6px 14px;
+  text-transform: uppercase;
+  transition: color 200ms var(--ease-out),
+    background-color 200ms var(--ease-out),
+    border-color 200ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+.cfg__btn:hover { color: var(--fg); border-color: var(--fg-dim); }
+.cfg__btn:active { transform: scale(0.97); }
+
+.cfg__btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+.cfg__btn--primary:hover {
+  background: #ff4444;
+  border-color: #ff4444;
+  color: var(--bg);
+}

@@ -37,12 +37,13 @@ Project root: `/Users/mario/apps/devops-spike`.
 
 ## 2. Current state (snapshot)
 
-**Builds shipped (ad-hoc signed):**
+**Builds shipped (ad-hoc / unsigned):**
 
-| Target | DMG | Min macOS | Listen Mode |
+| Target | Artifact | Min OS | Listen Mode |
 |---|---|---|---|
-| `aarch64-apple-darwin` | `target/aarch64-apple-darwin/release/bundle/dmg/DevOps Spike_0.1.0_aarch64.dmg` (4.6 MB) | 12.3 | yes (on macOS 13+) |
-| `x86_64-apple-darwin` | `target/x86_64-apple-darwin/release/bundle/dmg/DevOps Spike_0.1.0_x64.dmg` (5.2 MB) | 12.3 | yes on macOS 13+ / degraded on 12.x |
+| `aarch64-apple-darwin` | `target/aarch64-apple-darwin/release/bundle/dmg/DevOps Spike_0.1.0_aarch64.dmg` (~5 MB) | macOS 12.3 | yes (on macOS 13+) |
+| `x86_64-apple-darwin` | `target/x86_64-apple-darwin/release/bundle/dmg/DevOps Spike_0.1.0_x64.dmg` (~5 MB) | macOS 12.3 | yes on macOS 13+ / degraded on 12.x |
+| `x86_64-pc-windows-msvc` | `dist/windows-x64/devops-spike.exe` (21 MB) + `DeepgramLive.exe` (1.2 MB) portable bundle | Win10 build 19041 | yes (on Win10 19041+); degraded on older |
 
 **Single codebase, gracefully degrading.** macOS 12.x (Monterey) users get
 everything except Listen Mode — the runtime check `listen_supported()` (in
@@ -426,6 +427,36 @@ upgrades for it.
 
 ## 13. Recent changes (reverse chronological)
 
+- **Windows 10 port (2026-05-18).** Full parallel Windows build from the same
+  Tauri codebase via `#[cfg(target_os = ...)]` gates. Cross-compiled from
+  macOS using `cargo-xwin` + Homebrew LLVM (`llvm-rc` for the resource
+  compiler step). Portable bundle ships as a folder (no installer) at
+  `dist/windows-x64/`.
+  - New `src-tauri/src/platform/{macos,windows}/` module isolates all OS-
+    specific code. macOS keeps its existing Cocoa hardening; Windows uses
+    `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` (Win10 build 19041+)
+    with `WDA_MONITOR` fallback for older builds.
+  - Hyper prefix rebound on Windows: `⌃⌥⌘` → `Ctrl+Alt+Shift` (Win+L is
+    hard-coded by Microsoft as lock-workstation, so SUPER can't carry the
+    Hyper bit). Frontend reads `invoke('get_hyper_label')` at boot and
+    paints the correct prefix in the chrome bar.
+  - New Rust sidecar `deepgram-live-win/` mirrors the Swift sidecar's JSON-
+    line protocol. Uses cpal's WASAPI loopback over the default render
+    endpoint for system audio capture + tokio-tungstenite for the Deepgram
+    nova-3 stream. 5/5 unit tests pass on question detection (English +
+    Spanish + dedupe ring + interrogative-starter fallback).
+  - Caps Lock disable on Windows uses a low-level keyboard hook
+    (`WH_KEYBOARD_LL` swallowing `VK_CAPITAL`). No reboot required (unlike
+    Scancode Map registry approach).
+  - `audio/` module (SFSpeech-based meeting verify path with `start_meeting`/
+    `stop_meeting`) is now macOS-only. Same for `transcript/`. Windows users
+    use the Deepgram listen path exclusively.
+  - All windows (main, config, popup) get `.skip_taskbar(true)` on Windows
+    to mirror macOS's `LSUIElement` Dock-hiding.
+  - `build.rs` switched from `#[cfg(target_os = "macos")]` (HOST-evaluated)
+    to `CARGO_CFG_TARGET_OS` (TARGET-evaluated) so cross-compile from macOS
+    doesn't accidentally emit Apple-framework link directives into Windows
+    binaries.
 - Built `_x64.dmg` with Monterey degraded-mode support (lowered
   LSMinimumSystemVersion to 12.3, added `listen_supported()` runtime
   check, gated UI + Rust commands).
@@ -458,15 +489,38 @@ upgrades for it.
 
 ## 14. Open items / known TODO
 
+**Empirical Windows validation (port shipped but unvalidated on a Windows host):**
+- Verify `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` actually hides the
+  overlay in Snip, Teams share, OBS Display Capture, and Game Bar on a real
+  Win10 19041+ host. Code is in place; behaviour assumed.
+- Verify the Rust sidecar's WASAPI loopback captures the OTHER side of a
+  Teams/Zoom call on Windows and emits questions within 1-2s latency
+  comparable to the Swift+SCK path on macOS.
+- Verify the Caps Lock keyboard hook installs cleanly and the LED stops
+  flickering across a multi-meeting session.
+- Verify WebView2 OAuth flow on Claude / Gemini / GPT (popup harden via
+  HWND, message bridge via `popup_post_message`).
+- Consider process-loopback exclusion (`ActivateAudioInterfaceAsync` with
+  `PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE`) on Win11 / Win10
+  build 20348+ so the AI's audible responses don't get fed back into
+  Deepgram.
+
+**macOS items (carry-over):**
 - Empirical Spanish testing of question detection (§10).
 - Optional: activate the dead `extractQuestionSentences` fallback
   with extended ES starters.
 - Optional: log Deepgram finals to stderr to audit miss rate.
 - Optional: real signing identity for stable TCC across rebuilds (would
   also remove right-click → Open friction for downstream users).
-- Field-test x86_64 build on actual Intel hardware.
+- Field-test x86_64 macOS build on actual Intel hardware.
 - Validate AirPlay mirroring behavior (probably leaks; needs testing).
 - Field-test Monterey degraded mode on the 2015 MBP.
+
+**Installers (deferred — portable .exe is the shipped Win deliverable):**
+- The `.msi` (WiX) and NSIS `.exe` installers configured in `tauri.conf.json`
+  aren't produced when cross-compiling from macOS (the bundler shells out to
+  Windows-native tooling). To produce installers, run `npm run tauri build
+  -- --target x86_64-pc-windows-msvc` on a real Windows host.
 
 ---
 

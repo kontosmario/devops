@@ -8,12 +8,19 @@
     <script type="module" src="/teleprompter.js" defer></script>
   </head>
   <body>
-    <header class="rail__head" data-tauri-drag-region>
+    <header class="rail__head">
       <span class="rail__brand">[ QSTNS ]</span>
       <span class="rail__count" id="count">0</span>
       <button class="rail__clear" id="clearBtn" type="button"><span>CLEAR</span><span class="rail__clear-kbd" aria-hidden="true">C</span></button>
     </header>
-    <ul class="rail__list" id="list" role="listbox" aria-label="Detected questions"></ul>
+    <div class="rail__live" id="live" aria-live="polite"></div>
+    <div class="rail__scrollwrap">
+      <ul class="rail__list" id="list" role="listbox" aria-label="Detected questions"></ul>
+      <button class="rail__totop" id="toTop" type="button" hidden aria-label="Volver a los mensajes nuevos">
+        <span class="rail__totop-arrow" aria-hidden="true">↑</span>
+        <span class="rail__totop-label" id="toTopLabel">nuevos</span>
+      </button>
+    </div>
     <div class="rail__empty" id="empty">↳ listening for questions…</div>
     <!--
       Footer kbd legend. Permanently visible so users know how to navigate

@@ -13,6 +13,21 @@ use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 
 pub mod permissions;
 
+fn listen_unsupported_message() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        "Listen Mode requires macOS 13 or later".to_string()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "Listen Mode requires Windows 10 build 19041 (May 2020 Update) or newer".to_string()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        "Listen Mode is not supported on this platform".to_string()
+    }
+}
+
 pub struct ListenState {
     pub child: Mutex<Option<CommandChild>>,
     pub language: Mutex<String>,
@@ -145,7 +160,7 @@ pub async fn start_listen(
     // unsupported macOS — this gate exists in case the command is invoked
     // some other way (devtools, future plugin, etc).
     if !crate::listen_supported() {
-        return Err("Listen Mode requires macOS 13 or later".into());
+        return Err(listen_unsupported_message());
     }
     // Stop any prior run first (loud — emits active:false).
     stop_listen_inner(&app, &state)?;
@@ -184,7 +199,7 @@ pub async fn set_listen_language(
     state: State<'_, ListenState>,
 ) -> Result<(), String> {
     if !crate::listen_supported() {
-        return Err("Listen Mode requires macOS 13 or later".into());
+        return Err(listen_unsupported_message());
     }
     *state.language.lock().unwrap() = language.clone();
     let active = *state.active.lock().unwrap();

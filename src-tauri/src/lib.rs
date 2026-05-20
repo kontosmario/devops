@@ -13,20 +13,26 @@
 //
 // Stealth Mode (⌘⇧\): toggles tray icon visibility only. Window untouched.
 
+#[cfg(target_os = "macos")]
 mod audio;
 mod listen;
+mod platform;
 mod popup;
+#[cfg(target_os = "macos")]
 mod transcript;
 
+#[cfg(target_os = "macos")]
 use crate::audio::locale::{Locale, LocalePrefs};
+#[cfg(target_os = "macos")]
 use crate::audio::MeetingSession;
+#[cfg(target_os = "macos")]
 use crate::transcript::storage as transcript_storage;
 use listen::{
     ListenState, get_listen_state, get_permissions_status, open_permission_settings,
     set_listen_language, start_listen, stop_listen,
 };
 use popup::{PopupState, open_popup, popup_close, popup_post_message};
-use std::process::Command;
+#[cfg(target_os = "macos")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::{
@@ -36,7 +42,7 @@ use tauri::{
     utils::config::Color,
     webview::WebviewBuilder,
     window::WindowBuilder,
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, Window,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -46,59 +52,68 @@ const WIN_W_LISTEN: f64 = 620.0;
 const WIN_H: f64 = 780.0;
 const CHROME_H: f64 = 56.0;
 const RAIL_W: f64 = WIN_W_LISTEN - WIN_W; // 190px teleprompter rail
-// Safari UA matches WKWebView's actual engine — Cloudflare Turnstile stops
-// challenging us in an infinite loop because there's no engine/UA mismatch.
-// Lying with a Chrome UA over WebKit triggers bot heuristics.
-pub const CHROME_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15";
+// UA must match the actual rendering engine, or Cloudflare Turnstile +
+// Google reCAPTCHA + Auth0 detect the mismatch and challenge-loop. On
+// macOS WKWebView IS Safari, so we ship the Safari UA. On Windows
+// WebView2 IS Chromium/Edge — sending a Safari UA from a Chromium engine
+// is exactly the kind of fingerprint mismatch the bot heuristics look for.
+// We return `None` on Windows so Tauri keeps the WebView2 default UA.
+#[cfg(target_os = "macos")]
+pub const CHROME_UA: Option<&str> = Some(
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
+);
+#[cfg(not(target_os = "macos"))]
+pub const CHROME_UA: Option<&str> = None;
 
 // Source lives in src/webview_init.js — kept in its own file so the JS
 // stays editable without escape soup. Injected into the AI webview and
 // every OAuth popup at document_start, on every navigation.
 pub const WEBVIEW_LOCK_JS: &str = include_str!("webview_init.js");
 
-/// Returns true if the host macOS can drive the Deepgram sidecar's
-/// audio-capture path. ScreenCaptureKit's `capturesAudio` and
-/// `excludesCurrentProcessAudio` properties were both added in macOS 13.
-/// On older macOS (Monterey 12.x) the sidecar would dyld-crash on first
-/// access, so we gate the UI + start_listen guards on this check.
+/// Returns true if the host OS can drive the Deepgram sidecar's audio-capture
+/// path. macOS gates on 13+ (ScreenCaptureKit APIs); Windows gates on 19041+
+/// (WDA_EXCLUDEFROMCAPTURE — without stealth, Listen would reveal the overlay
+/// during the meeting it's transcribing).
 pub(crate) fn listen_supported() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        // sw_vers is universally available and faster than initializing
-        // NSProcessInfo through objc. macOS 13+ means major version ≥ 13.
-        if let Ok(out) = std::process::Command::new("sw_vers")
-            .arg("-productVersion")
-            .output()
-        {
-            let v = String::from_utf8_lossy(&out.stdout);
-            let major: u32 = v
-                .trim()
-                .split('.')
-                .next()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(0);
-            return major >= 13;
-        }
-        // sw_vers failure is rare; assume modern so we don't accidentally
-        // disable listen for users on supported macOS.
-        true
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        true
-    }
+    platform::listen_supported()
 }
 
 /// Exposed to chrome so JS can branch its onboarding flow without polling.
 #[tauri::command]
 fn is_listen_supported() -> bool {
-    listen_supported()
+    platform::listen_supported()
+}
+
+/// User-facing label for the Hyper modifier prefix — `⌃⌥⌘` on macOS,
+/// `Ctrl+Alt+Shift` on Windows. Read by chrome's main.js at boot to render
+/// the prefix legend in the chrome bar with one source of truth.
+#[tauri::command]
+fn get_hyper_label() -> &'static str {
+    platform::hyper_label()
+}
+
+/// Applies uniform opacity to ALL app windows (main + teleprompter + config).
+/// Affects everything visible — overlay chrome AND embedded AI tabs (Claude /
+/// Gemini / GPT) — by design. Clamped to [0.05, 1.0] in the platform layer
+/// so users can't accidentally make the window fully invisible.
+#[tauri::command]
+fn set_app_opacity(opacity: f64, app: AppHandle) -> Result<(), String> {
+    // Iterate `windows()` rather than `webview_windows()` — the main overlay
+    // is built via `WindowBuilder + add_child(Webview)`, so it doesn't show
+    // up in `webview_windows()` (which only enumerates `WebviewWindowBuilder`
+    // creations: settings, api-key-config, auth popups, teleprompter).
+    for (_, window) in app.windows() {
+        platform::set_window_opacity(&window, opacity);
+    }
+    Ok(())
 }
 
 struct StealthState(Mutex<bool>);
 
+#[cfg(target_os = "macos")]
 struct MeetingState(Mutex<Option<MeetingSession>>);
 
+#[cfg(target_os = "macos")]
 struct LocalePrefsState(Mutex<LocalePrefs>);
 
 /// Inject mode: `false` = replace (default), `true` = append/concatenate.
@@ -107,120 +122,8 @@ struct LocalePrefsState(Mutex<LocalePrefs>);
 /// question mid-thought and the user wants to give the AI the full context.
 struct InjectMode(Mutex<bool>);
 
-/// Forces the underlying WKWebView to render with a transparent background
-/// + dark CALayer until first paint. Tauri's `background_color` on the
-/// WebviewBuilder only sets `underPageBackgroundColor` (visible during
-/// overscroll), not the white default the WKWebView shows during the network
-/// round-trip for external URLs. This kills the cold-start "blank seconds"
-/// where gemini.com loads.
-#[cfg(target_os = "macos")]
-fn paint_webview_dark(webview: &tauri::webview::Webview) {
-    let _ = webview.with_webview(|wv| unsafe {
-        use cocoa::base::{id, nil};
-        use cocoa::foundation::NSString;
-        use objc::{class, msg_send, sel, sel_impl};
-
-        let ns_webview = wv.inner() as id;
-
-        // 1. drawsBackground = NO → WKWebView won't paint its white default
-        //    during navigation / pre-first-paint.
-        let no_obj: id = msg_send![class!(NSNumber), numberWithBool: 0i8];
-        let key: id = NSString::alloc(nil).init_str("drawsBackground");
-        let _: () = msg_send![ns_webview, setValue: no_obj forKey: key];
-
-        // 2. NSView layer.backgroundColor = #0a0a0a → the substrate color
-        //    shows through the transparent WKWebView.
-        let _: () = msg_send![ns_webview, setWantsLayer: 1i8];
-        let layer: id = msg_send![ns_webview, layer];
-        if !layer.is_null() {
-            let color: id = msg_send![
-                class!(NSColor),
-                colorWithRed: 0.039_f64
-                green: 0.039_f64
-                blue: 0.039_f64
-                alpha: 1.0_f64
-            ];
-            let cg: id = msg_send![color, CGColor];
-            let _: () = msg_send![layer, setBackgroundColor: cg];
-        }
-    });
-}
-
-#[cfg(not(target_os = "macos"))]
-fn paint_webview_dark(_webview: &tauri::webview::Webview) {}
-
-/// Permanently disables AppKit's "hide cursor when typing" behaviour by
-/// method-swizzling `+[NSCursor setHiddenUntilMouseMoves:]` to a no-op for the
-/// lifetime of this process. AppKit calls that class method internally on
-/// every keyDown that's routed to a text input — making it a no-op kills the
-/// behaviour at the source, with no flicker and no event-loop racing.
-///
-/// This is the same approach used by terminal emulators and editors that need
-/// a permanently visible cursor (iTerm2, Alacritty). Process-local — does not
-/// affect other apps or user preferences. Safe across macOS versions because
-/// the public API hasn't changed since 10.0.
-#[cfg(target_os = "macos")]
-fn install_cursor_keeper() {
-    use objc::runtime::{Class, Imp, Method, Object, Sel};
-    use objc::{class, msg_send, sel, sel_impl};
-
-    extern "C" {
-        fn class_getClassMethod(cls: *const Class, sel: Sel) -> *mut Method;
-        fn method_setImplementation(method: *mut Method, imp: Imp) -> Imp;
-    }
-
-    extern "C" fn noop_set_hidden_until_mouse_moves(_cls: *mut Object, _sel: Sel, _flag: i8) {
-        // Intentionally empty.
-    }
-
-    unsafe {
-        let cls_ptr = class!(NSCursor) as *const Class;
-        let method = class_getClassMethod(cls_ptr, sel!(setHiddenUntilMouseMoves:));
-        if !method.is_null() {
-            let imp: Imp = std::mem::transmute(
-                noop_set_hidden_until_mouse_moves as extern "C" fn(*mut Object, Sel, i8),
-            );
-            method_setImplementation(method, imp);
-        }
-        // Force the cursor visible at startup in case it was already hidden.
-        let _: () = msg_send![class!(NSCursor), unhide];
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn install_cursor_keeper() {}
-
-#[cfg(target_os = "macos")]
-fn harden_macos_window(window: &Window) {
-    // Main overlay sits at NSScreenSaverWindowLevel so it floats over all
-    // normal app windows including full-screen presentations.
-    if let Ok(ptr) = window.ns_window() {
-        harden_ns_window_at_level(ptr, 1000);
-    }
-}
-
-#[cfg(target_os = "macos")]
-pub(crate) fn harden_ns_window_at_level(ns_window_ptr: *mut std::ffi::c_void, level: i64) {
-    use cocoa::base::id;
-    use objc::{msg_send, sel, sel_impl};
-
-    if ns_window_ptr.is_null() {
-        return;
-    }
-    let ns_window = ns_window_ptr as id;
-
-    // NSWindowCollectionBehaviorCanJoinAllSpaces     = 1 << 0  =   1
-    // NSWindowCollectionBehaviorStationary           = 1 << 4  =  16
-    // NSWindowCollectionBehaviorFullScreenAuxiliary  = 1 << 8  = 256
-    let behavior: u64 = 1 | 16 | 256;
-    let sharing_none: u64 = 0; // NSWindowSharingNone
-
-    unsafe {
-        let _: () = msg_send![ns_window, setCollectionBehavior: behavior];
-        let _: () = msg_send![ns_window, setLevel: level];
-        let _: () = msg_send![ns_window, setSharingType: sharing_none];
-    }
-}
+// Window stealth, cursor keeper, and dark-paint live in `platform::{macos,windows}`.
+// `lib.rs` calls into them through the re-exports above.
 
 // BLACK OPS substrate — matches CSS --bg. WKWebView paints this before the
 // first byte of HTML arrives, eliminating the macOS white-flash on cold start.
@@ -234,6 +137,9 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
         .max_inner_size(WIN_W_LISTEN, WIN_H)
         .resizable(false)
         .decorations(false)
+        // Windows: keep the overlay out of the taskbar so the meeting tile
+        // never shows a "DevOps Spike" thumbnail next to itself.
+        .skip_taskbar(true)
         .visible(false) // shown by `window_ready` after chrome's DOMContentLoaded
         .background_color(SUBSTRATE)
         .build()?;
@@ -250,26 +156,49 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
         || service_info("gemini").unwrap(),
     );
     let initial_url: url::Url = initial_url.parse().unwrap();
+    let mut ai_builder = WebviewBuilder::new("ai", WebviewUrl::External(initial_url))
+        .initialization_script(WEBVIEW_LOCK_JS)
+        .background_color(SUBSTRATE)
+        // Tell wry / WebView2 we will handle `window.open` ourselves at the
+        // JS layer (init-script monkey-patches `window.open` to invoke
+        // `open_popup` and create a real Tauri WebviewWindow for the IdP
+        // page). Returning `Deny` here means: "the new-window request is
+        // resolved, don't auto-spawn a native popup." Without this, on
+        // Windows/WebView2 wry's default plumbing intercepts the
+        // NewWindowRequested event at the C++ level and the JS override
+        // never gets a chance — manifests as "OAuth popup just doesn't
+        // open" on Claude/Gemini/GPT sign-in.
+        //
+        // On macOS WKWebView the JS override fires synchronously before the
+        // UI delegate path even runs, so `Deny` here is a redundant safety
+        // net rather than a behavior change.
+        .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny);
+    if let Some(ua) = CHROME_UA {
+        ai_builder = ai_builder.user_agent(ua);
+    }
     let ai_wv = window.add_child(
-        WebviewBuilder::new("ai", WebviewUrl::External(initial_url))
-            .user_agent(CHROME_UA)
-            .initialization_script(WEBVIEW_LOCK_JS)
-            .background_color(SUBSTRATE),
+        ai_builder,
         LogicalPosition::new(0.0, CHROME_H),
         LogicalSize::new(WIN_W, WIN_H - CHROME_H),
     )?;
 
-    paint_webview_dark(&chrome_wv);
-    paint_webview_dark(&ai_wv);
+    platform::paint_webview_dark(&chrome_wv);
+    platform::paint_webview_dark(&ai_wv);
 
-    #[cfg(target_os = "macos")]
-    harden_macos_window(&window);
+    platform::harden_window(&window);
 
     Ok(())
 }
 
-/// Resize the main window + chrome webview for Listen Mode (on=true → 540px,
+/// Resize the main window + chrome webview for Listen Mode (on=true → 620px,
 /// off=false → 430px). Width is the only axis that changes; height stays fixed.
+///
+/// Order matters on Windows: wry applies min/max via `SetWindowPos` which
+/// clamps `set_size` against the *current* min/max. When shrinking back to
+/// `WIN_W`, calling `set_min_size(WIN_W)` first leaves `max_size` at the
+/// old 620 → the shrink is fine. When growing to `WIN_W_LISTEN`, calling
+/// `set_min_size(620)` against a window with `max_size=430` errors silently
+/// on Win11. Setting `max_size` FIRST in both directions is always safe.
 fn set_listen_layout(app: &AppHandle, on: bool) -> tauri::Result<()> {
     let win = app
         .windows()
@@ -279,8 +208,9 @@ fn set_listen_layout(app: &AppHandle, on: bool) -> tauri::Result<()> {
     let target_w = if on { WIN_W_LISTEN } else { WIN_W };
 
     let target_size = LogicalSize::new(target_w, WIN_H);
-    win.set_min_size(Some::<tauri::Size>(target_size.into()))?;
+    // Max first — guarantees the new size is within bounds before we tighten min.
     win.set_max_size(Some::<tauri::Size>(target_size.into()))?;
+    win.set_min_size(Some::<tauri::Size>(target_size.into()))?;
     win.set_size(target_size)?;
 
     if let Some(chrome) = app.webviews().get("chrome").cloned() {
@@ -291,8 +221,15 @@ fn set_listen_layout(app: &AppHandle, on: bool) -> tauri::Result<()> {
 
 /// Add (on=true) or remove (on=false) the teleprompter child webview that
 /// occupies the right rail when Listen Mode is active. Idempotent.
+///
+/// MUST be `async fn`. Creating a Webview from a synchronous Tauri command
+/// deadlocks WebView2 on Windows — the runtime documents this on
+/// `WebviewWindowBuilder`, and the same constraint applies to `add_child`
+/// (which spins up a child WebView2 controller). The `async` signature
+/// hops off the WM-pump thread; the renderer is free to dispatch window-
+/// creation messages and the child webview attaches cleanly.
 #[tauri::command]
-fn toggle_teleprompter(on: bool, app: AppHandle) -> Result<(), String> {
+async fn toggle_teleprompter(on: bool, app: AppHandle) -> Result<(), String> {
     if on {
         set_listen_layout(&app, true).map_err(|e| e.to_string())?;
         if app.webviews().get("teleprompter").is_some() {
@@ -314,7 +251,7 @@ fn toggle_teleprompter(on: bool, app: AppHandle) -> Result<(), String> {
                 LogicalSize::new(RAIL_W, WIN_H - CHROME_H),
             )
             .map_err(|e| e.to_string())?;
-        paint_webview_dark(&tp);
+        platform::paint_webview_dark(&tp);
         Ok(())
     } else {
         if let Some(tp) = app.webviews().get("teleprompter").cloned() {
@@ -339,6 +276,7 @@ fn window_ready(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
 #[tauri::command]
 fn start_meeting(
     me_locale: String,
@@ -376,6 +314,7 @@ fn start_meeting(
     Ok(id)
 }
 
+#[cfg(target_os = "macos")]
 #[tauri::command]
 fn stop_meeting(app: AppHandle) -> Result<(), String> {
     let state = app.state::<MeetingState>();
@@ -393,14 +332,35 @@ fn stop_meeting(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+// `start_drag` is macOS-only: AppKit's drag path works correctly from any
+// webview without process-boundary mouse-capture issues. On Windows the
+// equivalent `start_dragging` posts WM_NCLBUTTONDOWN and depends on a
+// `ReleaseCapture` that can't reach WebView2's renderer process — left
+// reachable as a Tauri command it would deadlock the WM-pump thread.
+// Windows uses the manual `drag_window_by` flow instead (pointer events +
+// set_position).
+#[cfg(target_os = "macos")]
 #[tauri::command]
-fn start_drag(app: AppHandle) -> Result<(), String> {
+fn start_drag(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.start_dragging().map_err(|e| e.to_string())
+}
+
+/// Move the main window by a physical pixel delta. Frontend uses this to
+/// implement manual drag — the only reliable drag path on Windows when the
+/// host has a `Window` + `add_child(Webview)` architecture (Tauri's native
+/// `start_dragging` depends on `ReleaseCapture` which is per-process and
+/// can't release the capture WebView2's renderer process holds).
+#[tauri::command]
+fn drag_window_by(dx: i32, dy: i32, app: AppHandle) -> Result<(), String> {
     let win = app
         .windows()
         .get("main")
         .cloned()
         .ok_or_else(|| "main window not found".to_string())?;
-    win.start_dragging().map_err(|e| e.to_string())
+    let pos = win.outer_position().map_err(|e| e.to_string())?;
+    let new_pos = tauri::PhysicalPosition::new(pos.x + dx, pos.y + dy);
+    win.set_position(tauri::Position::Physical(new_pos))
+        .map_err(|e| e.to_string())
 }
 
 /// (url, label, service-id) for a service name. Returns None on unknown input.
@@ -577,41 +537,61 @@ fn clear_api_key(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_api_key_config(app: AppHandle) -> Result<(), String> {
+async fn open_api_key_config(app: AppHandle) -> Result<(), String> {
     let label = "api-key-config";
     if let Some(win) = app.get_webview_window(label) {
         let _ = win.show();
         let _ = win.set_focus();
         return Ok(());
     }
+    // CRITICAL on Windows: this command MUST be `async fn`. A synchronous
+    // command that calls `WebviewWindowBuilder::build()` while WebView2's
+    // message pump is busy with the parent overlay deadlocks the renderer
+    // (docs.rs/tauri WebviewWindowBuilder note + github.com/tauri-apps/
+    // tauri/issues/12982). The async wrapper hops off the WM-pump thread
+    // and Tauri schedules the build on a runtime that's free to dispatch
+    // window-creation messages.
+    //
+    // Also: build `.visible(true)`. The wry hidden-window initialization
+    // bug (github.com/tauri-apps/wry/issues/1639, fixed in wry 0.54 which
+    // Tauri 2.11.1 doesn't yet ship) means visible(false)+WebView2 leaves
+    // the controller in a half-attached state, so any subsequent win32
+    // call against the HWND (SetWindowDisplayAffinity, SetWindowPos) is
+    // a coin-flip between no-op and renderer crash. The trade-off is a
+    // brief snap when JS resizes to fit content — acceptable vs. crash.
     let win = tauri::webview::WebviewWindowBuilder::new(
         &app,
         label,
         WebviewUrl::App("config.html".into()),
     )
     .title("DEEPGRAM // API KEY")
-    // Initial height is a best-guess; JS measures real content height
-    // after layout settles and calls `resize_api_key_config` to lock the
-    // window to its contents. `.visible(false)` masks the snap.
-    .inner_size(380.0, 280.0)
+    .inner_size(380.0, 380.0)
     .resizable(false)
     .center()
     .focused(true)
     .always_on_top(true)
     .decorations(false)
-    .visible(false)
+    .skip_taskbar(true)
+    .visible(true)
     .background_color(SUBSTRATE)
     .build()
     .map_err(|e| e.to_string())?;
 
-    // Sit one level above the main overlay (which is at
-    // NSScreenSaverWindowLevel = 1000) so the config never gets buried
-    // when the user clicks back on the AI pane. Same collection behavior
-    // so it follows the user across spaces and survives full-screen.
-    #[cfg(target_os = "macos")]
-    if let Ok(ptr) = win.ns_window() {
-        harden_ns_window_at_level(ptr, 1001);
-    }
+    // Defer the win32 hardening so the CoreWebView2Controller has time to
+    // finish attaching. Calling `SetWindowDisplayAffinity` against a half-
+    // attached controller throws COMException "group or resource not in the
+    // correct state" (github.com/MicrosoftEdge/WebView2Feedback/issues/841).
+    // 150ms is empirical — long enough for WebView2 to settle on a cold
+    // launch, short enough to be invisible to the user reaching for the key
+    // input.
+    let win_for_harden = win.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        let w = win_for_harden.clone();
+        let _ = win_for_harden.run_on_main_thread(move || {
+            platform::harden_webview_window_at_level(&w, 1001);
+        });
+    });
 
     Ok(())
 }
@@ -640,6 +620,73 @@ fn resize_api_key_config(height: f64, app: AppHandle) -> Result<(), String> {
     }))
     .map_err(|e| e.to_string())?;
     // Re-center after resize so the window stays visually anchored.
+    let _ = win.center();
+    let _ = win.show();
+    let _ = win.set_focus();
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_settings(app: AppHandle) -> Result<(), String> {
+    let label = "settings";
+    if let Some(win) = app.get_webview_window(label) {
+        let _ = win.show();
+        let _ = win.set_focus();
+        return Ok(());
+    }
+    // Same Windows WebView2 caveats as `open_api_key_config`: must be `async fn`
+    // to avoid the WM-pump deadlock, and built `.visible(true)` so wry's hidden-
+    // window init bug (wry#1639 / WebView2 issue 841) doesn't half-attach the
+    // CoreWebView2Controller. The 150ms harden defer matches.
+    let win = tauri::webview::WebviewWindowBuilder::new(
+        &app,
+        label,
+        WebviewUrl::App("settings.html".into()),
+    )
+    .title("DEVOPS // SETTINGS")
+    .inner_size(360.0, 240.0)
+    .resizable(false)
+    .center()
+    .focused(true)
+    .always_on_top(true)
+    .decorations(false)
+    .skip_taskbar(true)
+    .visible(true)
+    .background_color(SUBSTRATE)
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    let win_for_harden = win.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        let w = win_for_harden.clone();
+        let _ = win_for_harden.run_on_main_thread(move || {
+            platform::harden_webview_window_at_level(&w, 1001);
+        });
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+fn close_settings(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("settings") {
+        let _ = win.close();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn resize_settings(height: f64, app: AppHandle) -> Result<(), String> {
+    let Some(win) = app.get_webview_window("settings") else {
+        return Ok(());
+    };
+    let h = height.clamp(160.0, 480.0).round() as u32;
+    win.set_size(tauri::Size::Logical(tauri::LogicalSize {
+        width: 360.0,
+        height: h as f64,
+    }))
+    .map_err(|e| e.to_string())?;
     let _ = win.center();
     let _ = win.show();
     let _ = win.set_focus();
@@ -1062,24 +1109,6 @@ fn clear_ai_input(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Remaps macOS Caps Lock to "no key" system-wide via hidutil. Persists for the
-/// current login session. Clears the remap when `disabled=false`. Per-user
-/// scope — no sudo needed.
-#[cfg(target_os = "macos")]
-fn set_capslock_disabled(disabled: bool) {
-    let mapping = if disabled {
-        r#"{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000039,"HIDKeyboardModifierMappingDst":0x700000000}]}"#
-    } else {
-        r#"{"UserKeyMapping":[]}"#
-    };
-    let _ = Command::new("hidutil")
-        .args(["property", "--set", mapping])
-        .output();
-}
-
-#[cfg(not(target_os = "macos"))]
-fn set_capslock_disabled(_disabled: bool) {}
-
 fn toggle_stealth(app: &AppHandle) {
     let state = app.state::<StealthState>();
     let stealth_on = {
@@ -1090,7 +1119,7 @@ fn toggle_stealth(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_visible(!stealth_on);
     }
-    set_capslock_disabled(stealth_on);
+    platform::set_capslock_disabled(stealth_on);
     let _ = app.emit_to("chrome", "stealth-changed", stealth_on);
 }
 
@@ -1112,13 +1141,24 @@ fn toggle_stealth(app: &AppHandle) {
 //   shortcut:question-prev | next | inject     → teleprompter
 fn register_global_shortcuts(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     use Code::*;
+    // Hyper modifier prefix: `⌃⌥⌘` on macOS, `Ctrl+Alt+Shift` on Windows.
+    // Win+L is hard-coded by Microsoft as lock-workstation, so the Windows
+    // build can't use SUPER — Shift is the safe third bit.
+    #[cfg(target_os = "macos")]
     const HYPER: Modifiers = Modifiers::CONTROL
         .union(Modifiers::ALT)
         .union(Modifiers::SUPER);
+    #[cfg(not(target_os = "macos"))]
+    const HYPER: Modifiers = Modifiers::CONTROL
+        .union(Modifiers::ALT)
+        .union(Modifiers::SHIFT);
 
-    // Legacy stealth — kept on ⌘⇧\ because backslash collides with nothing and
-    // the user already trained on it. All other actions move to Hyper.
+    // Stealth toggle — `⌘⇧\` on macOS (legacy, user already trained on it),
+    // `Ctrl+Alt+Shift+\` on Windows (Hyper-prefixed for consistency).
+    #[cfg(target_os = "macos")]
     let stealth = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Backslash);
+    #[cfg(not(target_os = "macos"))]
+    let stealth = Shortcut::new(Some(HYPER), Backslash);
     let h = app.clone();
     app.global_shortcut().on_shortcut(stealth, move |_a, s, e| {
         if e.state() == ShortcutState::Pressed && s == &stealth {
@@ -1145,38 +1185,40 @@ fn register_global_shortcuts(app: &AppHandle) -> Result<(), Box<dyn std::error::
         });
     })?;
 
-    // ⌃⌥⌘V — legacy SFSpeech meeting verify path. Moved off ⌘⇧M because that
-    // shortcut conflicts with Teams "mute/unmute" — the single most-pressed
-    // shortcut during any meeting. V = "verify". Re-entrancy guarded by an
-    // atomic so rapid presses while audio setup is in flight are no-ops.
-    static MEETING_BUSY: AtomicBool = AtomicBool::new(false);
-    let meeting = Shortcut::new(Some(HYPER), KeyV);
-    let h = app.clone();
-    app.global_shortcut().on_shortcut(meeting, move |app_handle, s, e| {
-        if e.state() != ShortcutState::Pressed || s != &meeting { return; }
-        if MEETING_BUSY.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-            eprintln!("[meeting] busy — ignored press");
-            return;
-        }
-        let h2 = h.clone();
-        let app_inner = app_handle.clone();
-        std::thread::Builder::new()
-            .name("meeting-toggle".into())
-            .spawn(move || {
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let state = app_inner.state::<MeetingState>();
-                    let in_progress = state.0.lock().unwrap().is_some();
-                    if in_progress {
-                        let _ = stop_meeting(h2.clone());
-                    } else {
-                        let _ = start_meeting("es-AR".into(), "en-US".into(), h2.clone());
-                    }
-                }));
-                if let Err(p) = r { eprintln!("[meeting] panic: {p:?}"); }
-                MEETING_BUSY.store(false, Ordering::SeqCst);
-            })
-            .ok();
-    })?;
+    // Hyper+V — legacy SFSpeech meeting verify path. macOS-only (uses Apple
+    // Speech.framework). On Windows the Deepgram listen pipeline covers the
+    // same use case so we just skip registering this shortcut.
+    #[cfg(target_os = "macos")]
+    {
+        static MEETING_BUSY: AtomicBool = AtomicBool::new(false);
+        let meeting = Shortcut::new(Some(HYPER), KeyV);
+        let h = app.clone();
+        app.global_shortcut().on_shortcut(meeting, move |app_handle, s, e| {
+            if e.state() != ShortcutState::Pressed || s != &meeting { return; }
+            if MEETING_BUSY.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+                eprintln!("[meeting] busy — ignored press");
+                return;
+            }
+            let h2 = h.clone();
+            let app_inner = app_handle.clone();
+            std::thread::Builder::new()
+                .name("meeting-toggle".into())
+                .spawn(move || {
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let state = app_inner.state::<MeetingState>();
+                        let in_progress = state.0.lock().unwrap().is_some();
+                        if in_progress {
+                            let _ = stop_meeting(h2.clone());
+                        } else {
+                            let _ = start_meeting("es-AR".into(), "en-US".into(), h2.clone());
+                        }
+                    }));
+                    if let Err(p) = r { eprintln!("[meeting] panic: {p:?}"); }
+                    MEETING_BUSY.store(false, Ordering::SeqCst);
+                })
+                .ok();
+        })?;
+    }
 
     // Event-relay shortcuts. Each press fires a Tauri event the receiving
     // webview already listens for. Keeps the Rust side dumb.
@@ -1194,6 +1236,10 @@ fn register_global_shortcuts(app: &AppHandle) -> Result<(), Box<dyn std::error::
         (ArrowUp,   "shortcut:question-prev",   serde_json::Value::Null),
         (ArrowDown, "shortcut:question-next",   serde_json::Value::Null),
         (Enter,     "shortcut:question-inject", serde_json::Value::Null),
+        // Opacity bump — volume-style controls. Frontend does the math
+        // (localStorage source of truth) and invokes `set_app_opacity`.
+        (Minus,     "shortcut:opacity-down",    serde_json::Value::Null),
+        (Equal,     "shortcut:opacity-up",      serde_json::Value::Null),
     ];
 
     for (code, event, payload) in relays.iter() {
@@ -1212,52 +1258,99 @@ fn register_global_shortcuts(app: &AppHandle) -> Result<(), Box<dyn std::error::
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_shell::init())
         .manage(StealthState(Mutex::new(false)))
-        .manage(MeetingState(Mutex::new(None)))
-        .manage(LocalePrefsState(Mutex::new(LocalePrefs::default())))
         .manage(ListenState::default())
         .manage(PopupState::default())
-        .manage(InjectMode(Mutex::new(false)))
-        .invoke_handler(tauri::generate_handler![
-            switch_service,
-            get_initial_service,
-            start_drag,
-            window_ready,
-            start_meeting,
-            stop_meeting,
-            start_listen,
-            stop_listen,
-            set_listen_language,
-            get_listen_state,
-            toggle_teleprompter,
-            inject_into_ai,
-            clear_ai_input,
-            get_permissions_status,
-            open_permission_settings,
-            open_popup,
-            popup_post_message,
-            popup_close,
-            get_api_key_status,
-            set_api_key,
-            clear_api_key,
-            open_api_key_config,
-            close_api_key_config,
-            resize_api_key_config,
-            is_listen_supported,
-            focus_ai_input,
-            submit_ai_input,
-            get_inject_mode,
-            set_inject_mode,
-        ])
+        .manage(InjectMode(Mutex::new(false)));
+
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .manage(MeetingState(Mutex::new(None)))
+        .manage(LocalePrefsState(Mutex::new(LocalePrefs::default())));
+
+    // Two `invoke_handler` calls would replace each other; the macOS branch
+    // includes the meeting commands, every other platform omits them.
+    #[cfg(target_os = "macos")]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        switch_service,
+        get_initial_service,
+        start_drag,
+        drag_window_by,
+        window_ready,
+        start_meeting,
+        stop_meeting,
+        start_listen,
+        stop_listen,
+        set_listen_language,
+        get_listen_state,
+        toggle_teleprompter,
+        inject_into_ai,
+        clear_ai_input,
+        get_permissions_status,
+        open_permission_settings,
+        open_popup,
+        popup_post_message,
+        popup_close,
+        get_api_key_status,
+        set_api_key,
+        clear_api_key,
+        open_api_key_config,
+        close_api_key_config,
+        resize_api_key_config,
+        is_listen_supported,
+        get_hyper_label,
+        set_app_opacity,
+        open_settings,
+        close_settings,
+        resize_settings,
+        focus_ai_input,
+        submit_ai_input,
+        get_inject_mode,
+        set_inject_mode,
+    ]);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        switch_service,
+        get_initial_service,
+        drag_window_by,
+        window_ready,
+        start_listen,
+        stop_listen,
+        set_listen_language,
+        get_listen_state,
+        toggle_teleprompter,
+        inject_into_ai,
+        clear_ai_input,
+        get_permissions_status,
+        open_permission_settings,
+        open_popup,
+        popup_post_message,
+        popup_close,
+        get_api_key_status,
+        set_api_key,
+        clear_api_key,
+        open_api_key_config,
+        close_api_key_config,
+        resize_api_key_config,
+        is_listen_supported,
+        get_hyper_label,
+        set_app_opacity,
+        open_settings,
+        close_settings,
+        resize_settings,
+        focus_ai_input,
+        submit_ai_input,
+        get_inject_mode,
+        set_inject_mode,
+    ]);
+
+    builder
         .setup(|app| {
-            #[cfg(target_os = "macos")]
-            {
-                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-                install_cursor_keeper();
-            }
+            platform::set_activation_accessory(app.handle());
+            platform::install_cursor_keeper();
 
             build_main_window(app.handle())?;
 
@@ -1289,9 +1382,15 @@ pub fn run() {
                 });
             }
 
-            // BLACK OPS tactical reticule — 4 corner brackets + center dot
-            // in `--accent` red. Generated at scripts/gen_tray.py.
-            let icon_bytes = include_bytes!("../icons/tray.png");
+            // Subtle, unobtrusive tray glyph — no red. macOS uses a template
+            // image (black + alpha) so the OS tints it like every other menu-
+            // bar icon and it adapts to light/dark automatically. Windows uses
+            // a neutral light-gray glyph that stays visible on the dark taskbar
+            // without drawing attention.
+            #[cfg(target_os = "macos")]
+            let icon_bytes: &[u8] = include_bytes!("../icons/tray-mac.png");
+            #[cfg(not(target_os = "macos"))]
+            let icon_bytes: &[u8] = include_bytes!("../icons/tray-win.png");
             let tray_icon = Image::from_bytes(icon_bytes)?;
 
             let show_item = MenuItem::with_id(app, "show", "Show Overlay", true, None::<&str>)?;
@@ -1327,6 +1426,9 @@ pub fn run() {
                 (label, true)
             };
             let apikey_item = MenuItem::with_id(app, "apikey", key_label, key_enabled, None::<&str>)?;
+
+            let settings_item =
+                MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
 
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
 
@@ -1377,22 +1479,30 @@ pub fn run() {
                     &stealth_item,
                     &perms_submenu,
                     &apikey_item,
+                    &settings_item,
                     &quit_item,
                 ],
             )?;
 
             let _tray = TrayIconBuilder::with_id(TRAY_ID)
                 .icon(tray_icon)
+                // macOS: render as a template so the menu bar tints it natively
+                // (the unobtrusive, system-consistent look). No-op elsewhere.
+                .icon_as_template(cfg!(target_os = "macos"))
                 .tooltip("DevOps Overlay")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
+                        // Hardening (NSWindowSharingNone / SetWindowDisplayAffinity
+                        // + HWND_TOPMOST) persists across hide/show — it's a
+                        // per-window flag, not per-visibility. Re-applying from
+                        // a tray-menu thread can race WebView2 on Windows and
+                        // fail with ERROR_ACCESS_DENIED when another app owns
+                        // foreground. The build-time harden is sufficient.
                         if let Some(w) = app.windows().get("main").cloned() {
                             let _ = w.show();
                             let _ = w.set_focus();
-                            #[cfg(target_os = "macos")]
-                            harden_macos_window(&w);
                         }
                     }
                     "hide" => {
@@ -1415,9 +1525,24 @@ pub fn run() {
                     "perm:screen" => listen::permissions::open_settings("screen"),
                     "perm:accessibility" => listen::permissions::open_settings("accessibility"),
                     "apikey" => {
-                        if let Err(e) = open_api_key_config(app.clone()) {
-                            eprintln!("[apikey] open window failed: {e}");
-                        }
+                        // `open_api_key_config` is now `async fn` to avoid the
+                        // Windows WebView2 deadlock — spawn it on the async
+                        // runtime instead of trying to drive the future on the
+                        // tray-event thread.
+                        let app2 = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(e) = open_api_key_config(app2).await {
+                                eprintln!("[apikey] open window failed: {e}");
+                            }
+                        });
+                    }
+                    "settings" => {
+                        let app2 = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(e) = open_settings(app2).await {
+                                eprintln!("[settings] open window failed: {e}");
+                            }
+                        });
                     }
                     "quit" => app.exit(0),
                     _ => {}
@@ -1436,8 +1561,7 @@ pub fn run() {
                             } else {
                                 let _ = w.show();
                                 let _ = w.set_focus();
-                                #[cfg(target_os = "macos")]
-                                harden_macos_window(&w);
+                                // No re-harden — see "show" handler above.
                             }
                         }
                     }
@@ -1455,7 +1579,12 @@ pub fn run() {
             // ⌘Q, dock kill, etc. Without this, hidutil leaves the remap
             // sticky for the rest of the login session.
             if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
-                set_capslock_disabled(false);
+                platform::set_capslock_disabled(false);
+                // Restore the user's real system cursors (Windows replaced the
+                // I-beam/hand/etc bitmaps with the arrow for the stealth lock).
+                #[cfg(target_os = "windows")]
+                platform::restore_system_cursors();
+                #[cfg(target_os = "macos")]
                 transcript_storage::wipe_dir();
             }
         });

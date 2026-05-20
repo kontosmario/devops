@@ -24,9 +24,16 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "signingIdentity": "-",
+      "signingIdentity": "DevOps Spike Local CodeSign",
       "entitlements": "entitlements.plist",
       "minimumSystemVersion": "12.3"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico"
+      }
     }
   }
 }

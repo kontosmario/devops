@@ -10,6 +10,7 @@ description = "Default permissions for the app"
 permissions = [
     "allow-window-ready",
     "allow-start-drag",
+    "allow-drag-window-by",
     "allow-switch-service",
     "allow-get-initial-service",
     "allow-start-meeting",
@@ -37,6 +38,11 @@ permissions = [
     "allow-close-api-key-config",
     "allow-resize-api-key-config",
     "allow-is-listen-supported",
+    "allow-get-hyper-label",
+    "allow-set-app-opacity",
+    "allow-open-settings",
+    "allow-close-settings",
+    "allow-resize-settings",
 ]
 
 [[permission]]
@@ -48,6 +54,11 @@ commands.allow = ["window_ready"]
 identifier = "allow-start-drag"
 description = "Allow the start_drag command"
 commands.allow = ["start_drag"]
+
+[[permission]]
+identifier = "allow-drag-window-by"
+description = "Allow the drag_window_by command (manual pointer-driven drag)"
+commands.allow = ["drag_window_by"]
 
 [[permission]]
 identifier = "allow-switch-service"
@@ -181,5 +192,30 @@ commands.allow = ["resize_api_key_config"]
 
 [[permission]]
 identifier = "allow-is-listen-supported"
-description = "Allow reading whether the host macOS can run Listen Mode"
+description = "Allow reading whether the host OS can run Listen Mode"
 commands.allow = ["is_listen_supported"]
+
+[[permission]]
+identifier = "allow-get-hyper-label"
+description = "Allow reading the platform-specific Hyper modifier label"
+commands.allow = ["get_hyper_label"]
+
+[[permission]]
+identifier = "allow-set-app-opacity"
+description = "Allow setting uniform opacity across all app windows"
+commands.allow = ["set_app_opacity"]
+
+[[permission]]
+identifier = "allow-open-settings"
+description = "Allow opening the Settings window"
+commands.allow = ["open_settings"]
+
+[[permission]]
+identifier = "allow-close-settings"
+description = "Allow closing the Settings window"
+commands.allow = ["close_settings"]
+
+[[permission]]
+identifier = "allow-resize-settings"
+description = "Allow the Settings webview to ask its window to refit"
+commands.allow = ["resize_settings"]

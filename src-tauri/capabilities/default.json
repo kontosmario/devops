@@ -2,8 +2,8 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Chrome webview + main window — drag, tabs, listen mode toggles, etc.",
-  "windows": ["main", "api-key-config"],
-  "webviews": ["chrome", "teleprompter", "api-key-config"],
+  "windows": ["main", "api-key-config", "settings", "auth-popup-*"],
+  "webviews": ["chrome", "teleprompter", "api-key-config", "settings", "ai", "auth-popup-*"],
   "permissions": [
     "core:default",
     "opener:default",
@@ -18,6 +18,7 @@
     },
     "allow-window-ready",
     "allow-start-drag",
+    "allow-drag-window-by",
     "allow-switch-service",
     "allow-get-initial-service",
     "allow-start-meeting",
@@ -41,6 +42,14 @@
     "allow-open-api-key-config",
     "allow-close-api-key-config",
     "allow-resize-api-key-config",
-    "allow-is-listen-supported"
+    "allow-open-popup",
+    "allow-popup-post-message",
+    "allow-popup-close",
+    "allow-is-listen-supported",
+    "allow-get-hyper-label",
+    "allow-set-app-opacity",
+    "allow-open-settings",
+    "allow-close-settings",
+    "allow-resize-settings"
   ]
 }

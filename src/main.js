@@ -13,6 +13,19 @@ const SERVICE_LABEL = {
 };
 
 window.addEventListener("DOMContentLoaded", async () => {
+  // ── Hyper prefix label (per-platform) ──────────────────────
+  // macOS: ⌃⌥⌘ (Control+Option+Command).
+  // Windows: Ctrl+Alt+Shift (Win+L is hard-coded as lock-workstation, so SUPER
+  // can't be the Hyper bit). Rust owns the source of truth; we just paint it.
+  try {
+    const label = await invoke("get_hyper_label");
+    document.querySelectorAll(".chrome__prefix").forEach((el) => {
+      el.textContent = label;
+    });
+  } catch (_) {
+    // Older build without get_hyper_label — leave the static ⌃⌥⌘ in place.
+  }
+
   // ── Cold start ─────────────────────────────────────────────
   // Tell Rust to show the window AFTER CSS is applied. Until window_ready
   // returns the window is invisible and no white flash is possible. As soon
@@ -23,6 +36,18 @@ window.addEventListener("DOMContentLoaded", async () => {
   } catch (err) {
     console.error("window_ready failed", err);
   }
+
+  // ── Restore persisted opacity ──────────────────────────────
+  // Stored as integer percent (30-100). Applied to ALL app windows including
+  // the AI tabs (Claude/Gemini/GPT) by design — uniform translucency.
+  try {
+    const stored = localStorage.getItem("devops:opacity");
+    const pct = stored ? parseInt(stored, 10) : 100;
+    if (Number.isFinite(pct) && pct !== 100) {
+      invoke("set_app_opacity", { opacity: Math.max(30, Math.min(100, pct)) / 100 })
+        .catch((err) => console.error("set_app_opacity failed", err));
+    }
+  } catch (_) {}
   requestAnimationFrame(() => {
     document.body.classList.add("booted");
   });
@@ -93,14 +118,57 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.addEventListener("dragstart", (e) => e.preventDefault());
 
   // ── Drag ───────────────────────────────────────────────────
+  // Manual drag via pointer events + Rust set_position. The OS-native path
+  // (`start_dragging` → `ReleaseCapture` + `WM_NCLBUTTONDOWN(HTCAPTION)`) is
+  // unusable here because:
+  //   1. WebView2 runs the chrome webview in a separate process from the
+  //      host. `ReleaseCapture` in the host process can't release the
+  //      capture held by WebView2's renderer process.
+  //   2. `data-tauri-drag-region` is non-recursive in Tauri 2 and conflicts
+  //      with manual listeners — github.com/tauri-apps/tauri/issues/9901.
+  //   3. Tauri's multi-webview `Window` (Window + add_child(Webview)) is
+  //      unstable and the drag-region IPC plumbing isn't reliably wired.
+  // Pointer-capture keeps mousemove deltas flowing even when the user drags
+  // past the chrome's bounds — critical for dragging the window across the
+  // screen edge into a second monitor.
   const chromeEl = document.querySelector(".chrome");
-  chromeEl.addEventListener("mousedown", (e) => {
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  chromeEl.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest("button")) return;
-    e.preventDefault();
+    if (e.target.closest("button, input, [data-no-drag]")) return;
+    dragging = true;
+    lastX = e.screenX;
+    lastY = e.screenY;
+    try {
+      chromeEl.setPointerCapture(e.pointerId);
+    } catch (_) {}
     window.getSelection()?.removeAllRanges();
-    invoke("start_drag").catch((err) => console.error("start_drag failed", err));
   });
+
+  chromeEl.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = e.screenX - lastX;
+    const dy = e.screenY - lastY;
+    if (dx === 0 && dy === 0) return;
+    lastX = e.screenX;
+    lastY = e.screenY;
+    // Fire-and-forget — never await; awaiting on every pointermove would
+    // serialize the IPC and the window would lag behind the cursor.
+    invoke("drag_window_by", { dx, dy }).catch(() => {});
+  });
+
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    try {
+      chromeEl.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+  };
+  chromeEl.addEventListener("pointerup", endDrag);
+  chromeEl.addEventListener("pointercancel", endDrag);
 
   // ── Tab switcher ───────────────────────────────────────────
   const tabs = document.querySelectorAll(".tab");
@@ -177,6 +245,14 @@ window.addEventListener("DOMContentLoaded", async () => {
         await invoke("toggle_teleprompter", { on: listenActive });
       } catch (err) {
         console.error("toggle_teleprompter failed", err);
+      }
+      // CAT (concat/append) ON by default whenever LSTN turns on, so captured
+      // questions accumulate into one prompt instead of replacing the input.
+      // Emits inject-mode-changed → the CAT chip reflects it automatically.
+      if (listenActive) {
+        invoke("set_inject_mode", { append: true }).catch((err) =>
+          console.error("set_inject_mode (auto-on) failed", err),
+        );
       }
     }
   }
@@ -314,5 +390,34 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   listen("shortcut:submit-input", fireSend).catch((err) =>
     console.error("shortcut:submit-input subscribe failed", err),
+  );
+
+  // ── Opacity hotkeys ───────────────────────────────────────────
+  // Hyper+- decreases, Hyper+= increases, by OPACITY_STEP, clamped to
+  // [OPACITY_MIN, OPACITY_MAX]. localStorage is the source of truth so a
+  // refresh and the Settings window slider stay in sync.
+  const OPACITY_STORAGE_KEY = "devops:opacity";
+  const OPACITY_MIN = 30;
+  const OPACITY_MAX = 100;
+  const OPACITY_STEP = 10;
+
+  function bumpOpacity(delta) {
+    const raw = localStorage.getItem(OPACITY_STORAGE_KEY);
+    const cur = raw ? parseInt(raw, 10) : OPACITY_MAX;
+    const next = Math.max(
+      OPACITY_MIN,
+      Math.min(OPACITY_MAX, (Number.isFinite(cur) ? cur : OPACITY_MAX) + delta),
+    );
+    localStorage.setItem(OPACITY_STORAGE_KEY, String(next));
+    invoke("set_app_opacity", { opacity: next / 100 }).catch((err) =>
+      console.error("set_app_opacity (hotkey) failed", err),
+    );
+  }
+
+  listen("shortcut:opacity-down", () => bumpOpacity(-OPACITY_STEP)).catch(
+    (err) => console.error("shortcut:opacity-down subscribe failed", err),
+  );
+  listen("shortcut:opacity-up", () => bumpOpacity(+OPACITY_STEP)).catch(
+    (err) => console.error("shortcut:opacity-up subscribe failed", err),
   );
 });

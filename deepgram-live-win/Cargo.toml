@@ -1,0 +1,17 @@
+[package]
+name = "deepgram-live-win"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "DeepgramLive"
+path = "src/main.rs"
+
+[dependencies]
+cpal = "0.15"
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"

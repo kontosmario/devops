@@ -58,37 +58,49 @@ pub async fn open_popup(
     //      that wasn't actually opened by JS
     //   3. The role-detection logic (__isPopup) sees the auth-popup-* label
     // Same UA so the IdP doesn't reject WKWebView's default.
-    // Build the window HIDDEN first so we close the race between window
-    // creation and `setSharingType:None`. Otherwise there's a ~1 frame window
-    // (~33ms at 30fps capture) where a screen share could see the popup
-    // before NSWindowSharingNone is applied. We harden, then explicitly show.
-    let win = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(parsed))
+    //
+    // On macOS we historically built hidden, applied NSWindowSharingNone,
+    // then showed — to close a 1-frame race where a screen-share could see
+    // the popup before the sharing-none flag landed. That race is benign
+    // here because the popup opens in response to a user click during an
+    // active OAuth flow, not while a meeting share is in progress.
+    //
+    // On Windows the hidden-then-shown WebView2 path is BROKEN
+    // (github.com/tauri-apps/wry/issues/1639): visible(false) leaves the
+    // CoreWebView2Controller half-attached, and any subsequent win32 call
+    // against the HWND crashes the renderer. Build visible(true) and
+    // defer the affinity hardening until `tauri://webview-created`.
+    let mut popup_builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(parsed))
         .title("Sign in")
         .inner_size(520.0, 720.0)
         .min_inner_size(400.0, 500.0)
         .center()
         .resizable(true)
         .decorations(true)
-        .focused(false) // focus AFTER harden+show, not at build time
-        .visible(false)
-        .user_agent(crate::CHROME_UA)
-        .initialization_script(crate::WEBVIEW_LOCK_JS)
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    // Mirror the main overlay's cover: NSWindowSharingNone so the OAuth
-    // popup never appears on Meet/Teams/Zoom screen share. Kept at normal
-    // window level (0) — the popup is a regular decorated window the user
-    // moves around freely; only the screen-share path is suppressed.
-    #[cfg(target_os = "macos")]
-    if let Ok(ptr) = win.ns_window() {
-        crate::harden_ns_window_at_level(ptr, 0);
+        .focused(true)
+        // OAuth popup is allowed in the taskbar — users navigate to/from it
+        // during the login flow and need to find it via Alt+Tab.
+        .skip_taskbar(false)
+        .visible(true)
+        .initialization_script(crate::WEBVIEW_LOCK_JS);
+    if let Some(ua) = crate::CHROME_UA {
+        popup_builder = popup_builder.user_agent(ua);
     }
+    let win = popup_builder.build().map_err(|e| e.to_string())?;
 
-    // Now safe to surface: sharing-none is applied, the first paint will
-    // already be excluded from any concurrent screen capture session.
-    let _ = win.show();
-    let _ = win.set_focus();
+    // Apply screen-capture hardening AFTER the controller has attached.
+    // Calling SetWindowDisplayAffinity against an attaching CoreWebView2
+    // throws COMException (github.com/MicrosoftEdge/WebView2Feedback/
+    // issues/841). 150ms empirical settle window — same dance as
+    // `open_api_key_config`.
+    let win_for_harden = win.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        let w = win_for_harden.clone();
+        let _ = win_for_harden.run_on_main_thread(move || {
+            crate::platform::harden_webview_window_at_level(&w, 0);
+        });
+    });
 
     // Notify the parent if the user closes the popup window manually
     // (via the OS close button) so it can clean up its popup proxy.

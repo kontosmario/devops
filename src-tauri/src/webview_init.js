@@ -192,16 +192,68 @@
   }
   setTimeout(forceHomeIfStuck, 4000);
 
-  // ── Lock subsystems ──────────────────────────────────────────
+  // ── Cursor lock (shadow-DOM-piercing) ────────────────────────
+  // The cursor over web content is decided by Chromium's renderer. To force
+  // arrow everywhere we must win the CSS cascade in EVERY tree — including
+  // shadow roots. Gemini/Claude/GPT are framework SPAs (Angular/Lit/React)
+  // that create many shadow roots, including CLOSED ones (`{mode:'closed'}`)
+  // which are invisible to `element.shadowRoot`. The only way to inject into
+  // a closed root is to grab its reference at creation time — so we monkey-
+  // patch `Element.prototype.attachShadow` (this init script runs at
+  // document-start, before any page JS, so we catch every shadow root).
+  //
+  // We prefer constructable stylesheets (adoptedStyleSheets) — one shared
+  // sheet adopted into each root, cheaper than a <style> per root — and fall
+  // back to appending a <style> for engines without adoptedStyleSheets.
+
+  let __cursorSheet = null;
+  try {
+    __cursorSheet = new CSSStyleSheet();
+    __cursorSheet.replaceSync(CURSOR_CSS);
+  } catch (_) {
+    __cursorSheet = null; // older engine — use <style> fallback
+  }
+
+  function adoptCursor(root) {
+    if (!root) return;
+    // Constructable-stylesheet path (Chromium 73+, WebKit 16.4+).
+    if (__cursorSheet && 'adoptedStyleSheets' in root) {
+      try {
+        const cur = root.adoptedStyleSheets;
+        if (!cur.includes(__cursorSheet)) {
+          root.adoptedStyleSheets = [...cur, __cursorSheet];
+        }
+        return;
+      } catch (_) {
+        // fall through to <style> append
+      }
+    }
+    ensureCursorStyle(root);
+  }
+
   function ensureCursorStyle(root) {
     const host = root === document ? document.head : root;
     if (!host) return;
-    if (host.querySelector(':scope > style[data-lock="cursor"]')) return;
+    if (host.querySelector && host.querySelector(':scope > style[data-lock="cursor"]')) return;
     const tag = document.createElement('style');
     tag.dataset.lock = 'cursor';
     tag.textContent = CURSOR_CSS;
     host.appendChild(tag);
   }
+
+  // Intercept shadow-root creation so EVERY root (open + closed) gets the
+  // cursor sheet the instant it exists, before the component paints.
+  try {
+    const __origAttachShadow = Element.prototype.attachShadow;
+    if (__origAttachShadow && !Element.prototype.__cursorPatched) {
+      Element.prototype.attachShadow = function (init) {
+        const root = __origAttachShadow.call(this, init);
+        try { adoptCursor(root); } catch (_) {}
+        return root;
+      };
+      Element.prototype.__cursorPatched = true;
+    }
+  } catch (_) {}
 
   function killPredictive(el) {
     if (!el || el.dataset.locked === '1') return;
@@ -223,15 +275,18 @@
     for (const el of all) killPredictive(el);
     const hosts = root.querySelectorAll ? root.querySelectorAll('*') : [];
     for (const h of hosts) {
+      // Only OPEN shadow roots are reachable here. Closed ones were already
+      // covered at creation time by the attachShadow override above.
       if (h.shadowRoot) {
-        ensureCursorStyle(h.shadowRoot);
+        adoptCursor(h.shadowRoot);
         scan(h.shadowRoot);
       }
     }
   }
 
   function tick() {
-    ensureCursorStyle(document);
+    adoptCursor(document);
+    ensureCursorStyle(document); // belt-and-suspenders for light DOM
     scan(document);
   }
 
@@ -389,60 +444,82 @@
     // ── POPUP (auth-popup-<id> webview) ────────────────────────
     // Synthesize window.opener so the IdP callback page can call
     // opener.postMessage(token, origin) → relays to parent AI webview.
+    //
+    // Chromium (WebView2) gotcha: a fresh popup webview created by Rust
+    // has `window.opener = null` as a data property. Re-defining it with
+    // a getter is allowed because `opener` is configurable: true in
+    // Chromium too, but ONLY if no other code has already replaced it
+    // with a non-configurable accessor. We delete first (covers the
+    // case where the page itself ran inline JS in the <head> that
+    // installed an accessor) and fall back to direct assignment when
+    // defineProperty throws — Chromium's `window.opener` is also
+    // writable: true on cross-origin (null) opener.
     let __pmCount = 0;
     function __popupDiag(tag) {
       try {
         history.replaceState(null, '', `${location.pathname}${location.search}#${tag}`);
       } catch (_) {}
     }
+    const __syntheticOpener = {
+      closed: false,
+      focus: function () {},
+      blur: function () {},
+      postMessage: function (data, targetOrigin) {
+        __pmCount++;
+        __popupDiag(`__diag_pm${__pmCount}_T${__hasTauri ? 1 : 0}`);
+        if (!__hasTauri) return;
+        try {
+          // The `origin` we send is the SENDER's origin (the popup's
+          // current location) — that's what a real browser sets on the
+          // MessageEvent the opener receives. `targetOrigin` is what the
+          // popup CALLER specified, used by the browser to filter
+          // delivery; we forward it but the parent treats senderOrigin
+          // as MessageEvent.origin.
+          window.__TAURI__.core.invoke('popup_post_message', {
+            popupId: __popupId,
+            data: data,
+            senderOrigin: location.origin,
+            targetOrigin: targetOrigin || '*',
+          }).then(() => {
+            __popupDiag(`__diag_pm${__pmCount}_ok`);
+          }).catch((e) => {
+            const msg = String((e && e.message) || e)
+              .slice(0, 50).replace(/[^a-zA-Z0-9_-]/g, '_');
+            __popupDiag(`__diag_pm${__pmCount}_err_${msg}`);
+            console.error('popup_post_message failed', e);
+          });
+        } catch (e) {
+          console.error('opener.postMessage threw', e);
+        }
+      },
+      location: {
+        get href() { return ''; },
+        set href(_v) {},
+        assign: function () {},
+        replace: function () {},
+      },
+    };
+
+    // Three-step install. Chromium / WebView2 sometimes has window.opener
+    // pre-set as a non-writable data property pointing to null — delete
+    // first, then defineProperty, with a fallback to direct assignment.
+    let __openerInstalled = false;
     try {
+      try { delete window.opener; } catch (_) {}
       Object.defineProperty(window, 'opener', {
         configurable: true,
-        get: function () {
-          return {
-            closed: false,
-            focus: function () {},
-            blur: function () {},
-            postMessage: function (data, targetOrigin) {
-              __pmCount++;
-              __popupDiag(`__diag_pm${__pmCount}_T${__hasTauri ? 1 : 0}`);
-              if (!__hasTauri) return;
-              try {
-                // The `origin` we send is the SENDER's origin (the popup's
-                // current location) — that's what a real browser sets on the
-                // MessageEvent the opener receives. `targetOrigin` is what
-                // the popup CALLER specified, used by the browser to filter
-                // delivery; we forward it but the parent treats senderOrigin
-                // as MessageEvent.origin.
-                window.__TAURI__.core.invoke('popup_post_message', {
-                  popupId: __popupId,
-                  data: data,
-                  senderOrigin: location.origin,
-                  targetOrigin: targetOrigin || '*',
-                }).then(() => {
-                  __popupDiag(`__diag_pm${__pmCount}_ok`);
-                }).catch((e) => {
-                  const msg = String((e && e.message) || e)
-                    .slice(0, 50).replace(/[^a-zA-Z0-9_-]/g, '_');
-                  __popupDiag(`__diag_pm${__pmCount}_err_${msg}`);
-                  console.error('popup_post_message failed', e);
-                });
-              } catch (e) {
-                console.error('opener.postMessage threw', e);
-              }
-            },
-            location: {
-              get href() { return ''; },
-              set href(_v) {},
-              assign: function () {},
-              replace: function () {},
-            },
-          };
-        },
+        get: function () { return __syntheticOpener; },
       });
-    } catch (e) {
-      console.error('window.opener override failed', e);
+      __openerInstalled = true;
+    } catch (_) {
+      try {
+        window.opener = __syntheticOpener;
+        __openerInstalled = true;
+      } catch (e) {
+        console.error('window.opener override failed', e);
+      }
     }
+    __popupDiag(`__diag_opener_install_${__openerInstalled ? 'ok' : 'fail'}`);
 
     window.close = function () {
       __popupDiag(`__diag_close_T${__hasTauri ? 1 : 0}`);

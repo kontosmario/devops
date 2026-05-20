@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>SETTINGS</title>
+    <link rel="stylesheet" href="settings.css" />
+    <script type="module" src="/settings.js" defer></script>
+  </head>
+  <body>
+    <header class="cfg__head">
+      <span class="cfg__brand">
+        <span class="cfg__bracket">[</span
+        ><span class="cfg__label">OVERLAY</span
+        ><span class="cfg__bracket">]</span>
+        <span class="cfg__sep">//</span>
+        <span class="cfg__unit">SETTINGS</span>
+      </span>
+    </header>
+
+    <main class="cfg__body">
+      <section class="cfg__group">
+        <div class="cfg__group-head">
+          <span class="cfg__bracket">[</span
+          ><span class="cfg__group-title">OPACITY</span
+          ><span class="cfg__bracket">]</span>
+          <span class="cfg__group-value" id="opacityValue">100%</span>
+        </div>
+        <input
+          type="range"
+          class="cfg__slider"
+          id="opacitySlider"
+          min="30"
+          max="100"
+          step="5"
+          value="100"
+          aria-label="Window opacity percentage"
+        />
+        <p class="cfg__group-hint">
+          Applies uniformly to the overlay and the AI tabs (Claude / Gemini / GPT).
+        </p>
+      </section>
+
+      <div class="cfg__row cfg__row--actions">
+        <button class="cfg__btn cfg__btn--ghost" id="resetBtn" type="button">RESET</button>
+        <div class="cfg__spacer"></div>
+        <button class="cfg__btn cfg__btn--primary" id="closeBtn" type="button">DONE</button>
+      </div>
+    </main>
+  </body>
+</html>
