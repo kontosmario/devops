@@ -262,6 +262,43 @@ async fn toggle_teleprompter(on: bool, app: AppHandle) -> Result<(), String> {
     }
 }
 
+/// Show (on=true) or hide (on=false) the RECALL webview, which occupies the
+/// same area as the `ai` webview. Created lazily on first show and kept alive
+/// in the background (offscreen when hidden) so its matcher keeps processing
+/// `listen:event` even while an AI tab is active. MUST be `async` for the same
+/// WebView2 reason documented on `toggle_teleprompter`.
+#[tauri::command]
+async fn set_recall_visible(on: bool, app: AppHandle) -> Result<(), String> {
+    let on_rect = (LogicalPosition::new(0.0, CHROME_H), LogicalSize::new(WIN_W, WIN_H - CHROME_H));
+    let off_pos = LogicalPosition::new(-100000.0, 0.0);
+
+    if let Some(rc) = app.webviews().get("recall").cloned() {
+        if on {
+            rc.set_position(on_rect.0).map_err(|e| e.to_string())?;
+            rc.set_size(on_rect.1).map_err(|e| e.to_string())?;
+        } else {
+            rc.set_position(off_pos).map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
+
+    if !on {
+        return Ok(()); // nothing to hide
+    }
+    let win = app.windows().get("main").cloned()
+        .ok_or_else(|| "main window gone".to_string())?;
+    let rc = win
+        .add_child(
+            WebviewBuilder::new("recall", WebviewUrl::App("recall.html".into()))
+                .background_color(SUBSTRATE),
+            on_rect.0,
+            on_rect.1,
+        )
+        .map_err(|e| e.to_string())?;
+    platform::paint_webview_dark(&rc);
+    Ok(())
+}
+
 /// Shows the main window. Called from chrome's main.js once DOMContentLoaded
 /// fires, so the window appears with CSS already applied — no white flash.
 #[tauri::command]
@@ -1287,6 +1324,7 @@ pub fn run() {
         set_listen_language,
         get_listen_state,
         toggle_teleprompter,
+        set_recall_visible,
         inject_into_ai,
         clear_ai_input,
         get_permissions_status,
@@ -1322,6 +1360,7 @@ pub fn run() {
         set_listen_language,
         get_listen_state,
         toggle_teleprompter,
+        set_recall_visible,
         inject_into_ai,
         clear_ai_input,
         get_permissions_status,
