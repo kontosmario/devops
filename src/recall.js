@@ -81,5 +81,81 @@ els.pasteSave.addEventListener('click', () => {
 const saved = localStorage.getItem(STORAGE_KEY);
 if (saved) loadBank(saved, 'guardado');
 
-// `surface` and the listen subscription are added in Task 5.
-window.__recall = { loadBank, get bank() { return bank; }, get index() { return index; } };
+let lastSentence = '';
+
+function renderAnswer(item) {
+  els.matchMeta.textContent =
+    `MATCH · ${item.topic} · ${item.level}`;
+  els.matchQ.textContent = item.question;
+  els.matchA.innerHTML = '';
+  // If this is a cross-ref, show the linked item's answer instead.
+  const target = item.crossRef
+    ? (bank.items.find((i) => i.id === item.crossRef) || item)
+    : item;
+  const prose = document.createElement('div');
+  prose.textContent = target.answerText;
+  els.matchA.append(prose);
+  for (const code of target.codeBlocks) {
+    const pre = document.createElement('pre');
+    pre.textContent = code;
+    els.matchA.append(pre);
+  }
+  els.copyBtn.dataset.text =
+    `${target.answerText}${target.codeBlocks.length ? '\n\n' + target.codeBlocks.join('\n\n') : ''}`;
+}
+
+function surface(best, alternatives) {
+  if (!best) return;
+  els.matchPane.hidden = false;
+  renderAnswer(best.item);
+  els.matchPane.classList.remove('is-flash');
+  void els.matchPane.offsetWidth; // restart flash animation
+  els.matchPane.classList.add('is-flash');
+  els.matchPane.scrollTop = 0;
+
+  els.altsList.innerHTML = '';
+  if (alternatives.length) {
+    els.altsPane.hidden = false;
+    for (const alt of alternatives) {
+      const li = document.createElement('li');
+      li.innerHTML = `· ${alt.score.toFixed(2)} ${alt.item.question} ` +
+        `<span class="alt-id">(#${alt.item.id})</span>`;
+      li.addEventListener('click', () => surface(alt, alternatives.filter((a) => a !== alt)));
+      els.altsList.append(li);
+    }
+  } else {
+    els.altsPane.hidden = true;
+  }
+}
+
+els.copyBtn.addEventListener('click', () => {
+  const text = els.copyBtn.dataset.text || '';
+  if (text) navigator.clipboard?.writeText(text).catch(() => {});
+});
+
+function runMatch(text) {
+  if (!index || !text) return;
+  // Rolling window: try current sentence joined with the previous one too.
+  const queries = [text, `${lastSentence} ${text}`.trim()];
+  let bestResult = { best: null, alternatives: [] };
+  for (const q of queries) {
+    const r = matchQuery(q, index, bank.items);
+    if (r.best && (!bestResult.best || r.best.score > bestResult.best.score)) bestResult = r;
+  }
+  lastSentence = text;
+  if (bestResult.best) surface(bestResult.best, bestResult.alternatives);
+}
+
+listen('listen:event', (event) => {
+  const ev = event.payload;
+  if (!ev) return;
+  if (ev.type === 'question' || ev.type === 'block') {
+    if (typeof ev.text === 'string' && ev.text.trim()) runMatch(ev.text.trim());
+  }
+}).catch((err) => console.error('recall listen:event failed', err));
+
+listen('listen:state', (event) => {
+  const active = !!event.payload?.active;
+  els.lsnStatus.textContent = active ? '● LSTN escuchando' : '○ LSTN inactivo';
+  els.lsnStatus.classList.toggle('on', active);
+}).catch((err) => console.error('recall listen:state failed', err));
