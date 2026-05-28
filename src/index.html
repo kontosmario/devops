@@ -93,8 +93,10 @@
             <span class="tab__id">03</span>
             <span class="tab__name">GPT</span>
           </button>
-          <span class="tabs__sep" aria-hidden="true">‖</span>
-          <button class="tab tab--recall" role="tab" data-service="recall" aria-selected="false">
+          <!-- RECALL tab hidden for now (feature kept, not exposed). Re-enable
+               by removing `hidden` from the separator + button below. -->
+          <span class="tabs__sep" aria-hidden="true" hidden>‖</span>
+          <button class="tab tab--recall" role="tab" data-service="recall" aria-selected="false" hidden>
             <span class="tab__id">04</span>
             <span class="tab__name">RECALL</span>
           </button>
