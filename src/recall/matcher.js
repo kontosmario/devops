@@ -1,44 +1,144 @@
-// Pure offline matcher: weighted keyword overlap (IDF) with a code-token boost.
-// No DOM, no Tauri. Importable by the recall webview and node:test.
+// Pure offline matcher: weighted keyword overlap (IDF) with a code-token boost,
+// made robust to phrasing variation by canonicalizing every token through three
+// layers — camelCase subword splitting, light ES/EN stemming, and an editable
+// synonym/alias map. No DOM, no Tauri. Importable by the recall webview and
+// node:test.
+
+// ── Synonym / alias map ──────────────────────────────────────────────
+// Each group relates terms that should match each other; group[0] is the
+// canonical token they all collapse to. Terms MUST be normalized (lowercase,
+// accent-free, no punctuation). EDIT THIS to grow recall for your own bank:
+// add a group, or add a term to an existing group. Seeded for the React
+// interview domain — cross-language (es↔en) and bare-vs-`use` prefix pairs.
+const SYNONYM_GROUPS = [
+  ['state', 'estado', 'estados', 'usestate'],
+  ['reducer', 'usereducer', 'reducers'],
+  ['effect', 'efecto', 'efectos', 'useeffect', 'efectosecundario'],
+  ['memo', 'memoria', 'memoizacion', 'memoizar', 'memoiza', 'usememo', 'reactmemo'],
+  ['callback', 'usecallback'],
+  ['ref', 'referencia', 'referencias', 'useref'],
+  ['context', 'contexto', 'usecontext'],
+  ['layouteffect', 'uselayouteffect'],
+  ['deferredvalue', 'usedeferredvalue'],
+  ['transition', 'transicion', 'starttransition'],
+  ['render', 'renderizado', 'renderizar', 'renderiza', 'renderizan', 'rerender', 'rerenderiza', 'repintar', 'pintar'],
+  ['performance', 'rendimiento', 'optimizacion', 'optimizar', 'optimiza', 'performante', 'lento', 'rapido'],
+  ['hook', 'gancho', 'hooks'],
+  ['component', 'componente', 'componentes'],
+  ['prop', 'props', 'propiedad', 'propiedades', 'propdrilling'],
+  ['key', 'clave', 'claves', 'llave', 'keys'],
+  ['fetch', 'peticion', 'peticiones', 'solicitud', 'pedido', 'request', 'fetching', 'traer', 'cargar', 'datos'],
+  ['form', 'formulario', 'formularios'],
+  ['route', 'router', 'ruta', 'rutas', 'enrutamiento', 'routing', 'navegacion', 'navegar'],
+  ['test', 'testing', 'prueba', 'pruebas', 'testear', 'testeo', 'tests'],
+  ['hydration', 'hidratacion', 'hidratar'],
+  ['ssr', 'serverside', 'servidor'],
+  ['reconciliation', 'reconciliacion', 'diffing', 'diff'],
+  ['lazy', 'lazyloading', 'codesplitting', 'perezosa'],
+  ['virtualization', 'virtualizacion', 'windowing', 'virtualizar'],
+  ['batching', 'batch', 'agrupar', 'agrupamiento'],
+  ['closure', 'clausura', 'staleclosure'],
+  ['controlled', 'controlado', 'controlados', 'controlada'],
+  ['uncontrolled', 'nocontrolado', 'descontrolado'],
+  ['error', 'errores', 'errorboundary'],
+  ['optimistic', 'optimista', 'optimistas'],
+  ['concurrent', 'concurrente', 'concurrencia'],
+  ['difference', 'diferencia', 'diferencias', 'diferenciar', 'distinto', 'distinguir'],
+  ['accessibility', 'accesibilidad', 'a11y', 'aria'],
+  ['suspense'],
+];
+
+const SYN = new Map();
+for (const group of SYNONYM_GROUPS) {
+  for (const term of group) if (!SYN.has(term)) SYN.set(term, group[0]);
+}
 
 const STOPWORDS = new Set([
   'que', 'cual', 'cuales', 'como', 'cuando', 'donde', 'adonde', 'quien', 'quienes',
   'por', 'para', 'con', 'sin', 'sobre', 'entre', 'es', 'son', 'la', 'el', 'los',
   'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al', 'y', 'o', 'u', 'en', 'a',
-  'se', 'su', 'sus', 'lo', 'le', 'mi', 'tu', 'vos', 'usarias', 'usarian', 'hace',
-  'haces', 'si', 'no', 'mas', 'pero', 'tan', 'tanto', 'me', 'te', 'nos', 'pasa',
-  'sirve', 'sirven', 'tiene', 'tienen', 'hay', 'este', 'esta', 'eso', 'esa',
+  'se', 'su', 'sus', 'lo', 'le', 'mi', 'tu', 'vos', 'usarias', 'usarian', 'usar',
+  'hace', 'haces', 'si', 'no', 'mas', 'pero', 'tan', 'tanto', 'me', 'te', 'nos',
+  'pasa', 'sirve', 'sirven', 'tiene', 'tienen', 'hay', 'este', 'esta', 'eso', 'esa',
+  'vez', 'conviene', 'deberia', 'debe', 'puede', 'puedo', 'sera', 'fue',
 ]);
 
 const CODE_BOOST = 1.8;
 const MATCH_THRESHOLD = 0.35; // normalized [0..1]
-const ALT_FLOOR = 0.2;
-const MAX_ALTERNATIVES = 3;
+const ALT_FLOOR = 0.12;       // lower → more suggestions surface
+const MAX_ALTERNATIVES = 5;
 
 export function normalize(text) {
   return (text || '')
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')   // strip diacritics
-    .replace(/[^a-z0-9\s]/g, ' ')      // keep alphanumerics
+    .replace(/[̀-ͯ]/g, '') // strip diacritics
+    .replace(/[^a-z0-9\s]/g, ' ')    // keep alphanumerics
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-function tokenize(text) {
-  return normalize(text).split(' ').filter((t) => t.length > 1 && !STOPWORDS.has(t));
+// 'useReducer' → ['useReducer', 'use', 'Reducer']. No-op when not camelCase.
+function splitCamel(word) {
+  const parts = word.split(/(?<=[a-z0-9])(?=[A-Z])/);
+  return parts.length > 1 ? [word, ...parts] : [word];
 }
 
-// Returns normalized keyword tokens for a question. Tokens that appeared inside
-// backticks are recorded on the returned array's non-enumerable `.codeSet`.
-export function extractKeywords(question) {
-  const codeTokens = new Set();
-  for (const m of (question || '').matchAll(/`([^`]+)`/g)) {
-    for (const t of tokenize(m[1])) codeTokens.add(t);
+// Light suffix stripper for ES/EN inflections. Conservative: only strips when
+// the remaining root stays >= 4 chars, so short words and roots are protected.
+function stem(t) {
+  if (t.length < 6) return t;
+  const suffixes = [
+    'aciones', 'iciones', 'amientos', 'imientos',
+    'acion', 'icion', 'amiento', 'imiento',
+    'ando', 'iendo', 'adas', 'idas', 'ados', 'idos',
+    'ada', 'ida', 'ado', 'ido', 'ndo',
+    'ar', 'er', 'ir', 'an', 'en',
+  ];
+  for (const s of suffixes) {
+    if (t.endsWith(s) && t.length - s.length >= 4) return t.slice(0, -s.length);
   }
-  const tokens = tokenize(question);
-  const arr = Array.from(new Set(tokens));
-  Object.defineProperty(arr, 'codeSet', { value: codeTokens, enumerable: false });
+  if ((t.endsWith('es') || t.endsWith('as') || t.endsWith('os')) && t.length >= 6) {
+    return t.slice(0, -2);
+  }
+  if (t.endsWith('s') && t.length >= 5) return t.slice(0, -1);
+  return t;
+}
+
+// Collapse a token to its canonical form: synonym wins, then synonym-of-stem,
+// then the bare stem (so same-root inflections still meet).
+function canon(token) {
+  if (SYN.has(token)) return SYN.get(token);
+  const s = stem(token);
+  if (SYN.has(s)) return SYN.get(s);
+  return s;
+}
+
+// Canonical token set for arbitrary text. Expands camelCase before normalizing
+// (needs original case), drops stopwords, then canonicalizes each token.
+function canonTokens(text) {
+  const out = new Set();
+  for (const word of (text || '').split(/\s+/)) {
+    for (const part of splitCamel(word)) {
+      for (const tok of normalize(part).split(' ')) {
+        if (tok.length > 1 && !STOPWORDS.has(tok)) out.add(canon(tok));
+      }
+    }
+  }
+  return out;
+}
+
+// Canonical keyword tokens for a bank question. Tokens that appeared inside
+// backticks are recorded (canonicalized) on the non-enumerable `.codeSet` so
+// the index can boost them.
+export function extractKeywords(question) {
+  const tokens = canonTokens(question);
+  const codeSet = new Set();
+  for (const m of (question || '').matchAll(/`([^`]+)`/g)) {
+    for (const t of canonTokens(m[1])) codeSet.add(t);
+  }
+  const arr = Array.from(tokens);
+  Object.defineProperty(arr, 'codeSet', { value: codeSet, enumerable: false });
   return arr;
 }
 
@@ -68,7 +168,7 @@ export function buildIndex(items) {
 
 // Returns { best: {item, score} | null, alternatives: [{item, score}] }.
 export function matchQuery(query, index, items) {
-  const qTokens = new Set(tokenize(query));
+  const qTokens = canonTokens(query);
   if (qTokens.size === 0) return { best: null, alternatives: [] };
 
   const scored = index.perItem.map(({ index: i, tokenWeights, weightSum }) => {

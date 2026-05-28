@@ -11,35 +11,48 @@ const md = readFileSync(join(__dirname, '__fixtures__', 'sample-bank.md'), 'utf8
 const { items } = parsePresetDoc(md);
 const index = buildIndex(items);
 
+const idOf = (q) => matchQuery(q, index, items).best?.item.id;
+
 test('normalize strips accents, case, punctuation', () => {
   assert.equal(normalize('¿Cuál ES la Diferencia?'), 'cual es la diferencia');
 });
 
-test('extractKeywords keeps code tokens, drops stopwords', () => {
+test('extractKeywords canonicalizes code terms + subwords, drops stopwords', () => {
   const kws = extractKeywords('¿Cuál es la diferencia entre `useState` y `useReducer`?');
-  assert.ok(kws.includes('usestate'));
-  assert.ok(kws.includes('usereducer'));
+  // useState → canonical 'state'; useReducer → canonical 'reducer'; camelCase
+  // subword 'use' is kept; stopwords (es, la) are gone.
+  assert.ok(kws.includes('state'), 'useState canonicalizes to state');
+  assert.ok(kws.includes('reducer'), 'useReducer canonicalizes to reducer');
+  assert.ok(kws.includes('use'), 'camelCase subword use is kept');
   assert.ok(!kws.includes('es'));
   assert.ok(!kws.includes('la'));
 });
 
-test('matchQuery returns the obvious item as best', () => {
-  const { best } = matchQuery('contame la diferencia entre useState y useReducer', index, items);
-  assert.equal(best.item.id, 1);
+test('exact phrasing still matches', () => {
+  assert.equal(idOf('contame la diferencia entre useState y useReducer'), 1);
 });
 
-test('distinctive token beats shared common words', () => {
-  const { best } = matchQuery('cuándo usarías useReducer sobre useState en un form', index, items);
-  assert.equal(best.item.id, 14);
+test('synonym/alias phrasing matches (estado↔state, reducer↔useReducer)', () => {
+  // Speaker never says "useState"/"useReducer" verbatim.
+  assert.equal(idOf('cuál es la diferencia entre el estado y un reducer'), 1);
+});
+
+test('bare subword matches the use-prefixed code term', () => {
+  // "reducer" alone should reach the items mentioning useReducer.
+  const best = matchQuery('para qué sirve un reducer en un formulario complejo', index, items).best;
+  assert.equal(best.item.id, 14); // form (formulario) + reducer + complejo
+});
+
+test('cross-language synonym: formulario → form', () => {
+  assert.equal(idOf('cuándo usar un reducer en un formulario'), 14);
 });
 
 test('below-threshold query yields no best match', () => {
-  const { best } = matchQuery('hola buenos días cómo va todo', index, items);
-  assert.equal(best, null);
+  assert.equal(matchQuery('hola buenos días cómo va todo', index, items).best, null);
 });
 
 test('alternatives are ranked and exclude the best', () => {
-  const { best, alternatives } = matchQuery('useReducer useState diferencia estado', index, items);
+  const { best, alternatives } = matchQuery('reducer estado diferencia', index, items);
   assert.ok(best);
   assert.ok(alternatives.length > 0, 'expected at least one alternative');
   for (const alt of alternatives) assert.notEqual(alt.item.id, best.item.id);
