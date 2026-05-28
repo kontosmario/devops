@@ -12,6 +12,7 @@
       <span class="rc-status" id="lsnStatus">○ LSTN inactivo</span>
       <span class="rc-actions">
         <button class="rc-btn" id="bankBtn" hidden>[ BANCO ]</button>
+        <button class="rc-btn" id="libraryBtn">[ BANCOS ]</button>
         <button class="rc-btn" id="loadBtn">[ CARGAR .MD ]</button>
         <button class="rc-btn" id="pasteBtn">[ PEGAR ]</button>
         <input type="file" id="fileInput" accept=".md,.markdown,text/markdown" hidden />
@@ -33,10 +34,22 @@
     <section class="rc-browser" id="browserPane"></section>
 
     <div class="rc-paste" id="pastePane" hidden>
+      <input class="rc-input" id="pasteTitle" placeholder="Título del banco…" />
       <textarea id="pasteArea" placeholder="Pegá el Markdown del banco aquí…"></textarea>
       <div class="rc-paste-actions">
         <button class="rc-btn" id="pasteSave">[ GUARDAR ]</button>
         <button class="rc-btn" id="pasteCancel">[ CANCELAR ]</button>
+      </div>
+    </div>
+
+    <div class="rc-library" id="libraryPane" hidden>
+      <div class="rc-library-head">
+        <span class="rc-library-title">BANCOS</span>
+        <button class="rc-btn" id="libraryClose">[ CERRAR ]</button>
+      </div>
+      <ul class="rc-library-list" id="libraryList"></ul>
+      <div class="rc-library-empty" id="libraryEmpty" hidden>
+        No hay bancos. Usá [ CARGAR .MD ] o [ PEGAR ] para agregar uno.
       </div>
     </div>
   </body>

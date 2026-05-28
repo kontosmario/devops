@@ -313,6 +313,30 @@ async fn set_recall_visible(on: bool, app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Export a RECALL bank's Markdown to a `.md` file in the user's Downloads
+/// (falling back to Desktop/Home). Returns the written path. No dialog plugin
+/// is installed, so we write to a well-known dir rather than prompting.
+#[tauri::command]
+fn export_recall_bank(title: String, md: String, app: AppHandle) -> Result<String, String> {
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().desktop_dir())
+        .or_else(|_| app.path().home_dir())
+        .map_err(|e| format!("no export directory available: {e}"))?;
+    let mut name: String = title
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { '_' })
+        .collect();
+    name = name.trim().to_string();
+    if name.is_empty() {
+        name = "banco".to_string();
+    }
+    let path = dir.join(format!("{name}.md"));
+    std::fs::write(&path, md).map_err(|e| format!("write failed: {e}"))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 /// Shows the main window. Called from chrome's main.js once DOMContentLoaded
 /// fires, so the window appears with CSS already applied — no white flash.
 #[tauri::command]
@@ -1339,6 +1363,7 @@ pub fn run() {
         get_listen_state,
         toggle_teleprompter,
         set_recall_visible,
+        export_recall_bank,
         inject_into_ai,
         clear_ai_input,
         get_permissions_status,
@@ -1375,6 +1400,7 @@ pub fn run() {
         get_listen_state,
         toggle_teleprompter,
         set_recall_visible,
+        export_recall_bank,
         inject_into_ai,
         clear_ai_input,
         get_permissions_status,
