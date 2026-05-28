@@ -64,9 +64,11 @@ els.fileInput.addEventListener('change', () => {
   const file = els.fileInput.files?.[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = () => loadBank(String(reader.result), file.name);
+  reader.onload = () => {
+    loadBank(String(reader.result), file.name);
+    els.fileInput.value = '';
+  };
   reader.readAsText(file);
-  els.fileInput.value = '';
 });
 
 els.pasteBtn.addEventListener('click', () => { els.paste.hidden = false; els.pasteArea.focus(); });
@@ -118,8 +120,13 @@ function surface(best, alternatives) {
     els.altsPane.hidden = false;
     for (const alt of alternatives) {
       const li = document.createElement('li');
-      li.innerHTML = `· ${alt.score.toFixed(2)} ${alt.item.question} ` +
-        `<span class="alt-id">(#${alt.item.id})</span>`;
+      // Build with textContent (not innerHTML) — alt.item.question is
+      // user-supplied bank content and must not be parsed as HTML.
+      li.append(document.createTextNode(`· ${alt.score.toFixed(2)} ${alt.item.question} `));
+      const idEl = document.createElement('span');
+      idEl.className = 'alt-id';
+      idEl.textContent = `(#${alt.item.id})`;
+      li.append(idEl);
       li.addEventListener('click', () => surface(alt, alternatives.filter((a) => a !== alt)));
       els.altsList.append(li);
     }
