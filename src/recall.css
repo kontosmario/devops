@@ -54,7 +54,7 @@ body { display: flex; flex-direction: column; }
 .rc-paste { position: absolute; inset: 0; background: var(--bg0); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .rc-paste textarea {
   flex: 1 1 auto; background: var(--bg1); color: var(--fg); border: 1px solid var(--line);
-  font-family: inherit; font-size: 11px; padding: 8px; resize: none; cursor: text !important;
+  font-family: inherit; font-size: 11px; padding: 8px; resize: none;
 }
 .rc-paste-actions { display: flex; gap: 8px; }
 

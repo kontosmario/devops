@@ -22,6 +22,7 @@ permissions = [
     "allow-get-permissions-status",
     "allow-open-permission-settings",
     "allow-toggle-teleprompter",
+    "allow-set-recall-visible",
     "allow-inject-into-ai",
     "allow-clear-ai-input",
     "allow-focus-ai-input",
@@ -114,6 +115,11 @@ commands.allow = ["open_permission_settings"]
 identifier = "allow-toggle-teleprompter"
 description = "Allow the toggle_teleprompter command"
 commands.allow = ["toggle_teleprompter"]
+
+[[permission]]
+identifier = "allow-set-recall-visible"
+description = "Allow the set_recall_visible command"
+commands.allow = ["set_recall_visible"]
 
 [[permission]]
 identifier = "allow-inject-into-ai"

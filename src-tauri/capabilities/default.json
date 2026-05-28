@@ -3,7 +3,7 @@
   "identifier": "default",
   "description": "Chrome webview + main window — drag, tabs, listen mode toggles, etc.",
   "windows": ["main", "api-key-config", "settings", "auth-popup-*"],
-  "webviews": ["chrome", "teleprompter", "api-key-config", "settings", "ai", "auth-popup-*"],
+  "webviews": ["chrome", "teleprompter", "recall", "api-key-config", "settings", "ai", "auth-popup-*"],
   "permissions": [
     "core:default",
     "opener:default",
@@ -30,6 +30,7 @@
     "allow-get-permissions-status",
     "allow-open-permission-settings",
     "allow-toggle-teleprompter",
+    "allow-set-recall-visible",
     "allow-inject-into-ai",
     "allow-clear-ai-input",
     "allow-focus-ai-input",
