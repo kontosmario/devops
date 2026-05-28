@@ -63,7 +63,7 @@ export function buildIndex(items) {
     return { index: i, tokenWeights, weightSum: weightSum || 1 };
   });
 
-  return { idf, perItem };
+  return { perItem };
 }
 
 // Returns { best: {item, score} | null, alternatives: [{item, score}] }.

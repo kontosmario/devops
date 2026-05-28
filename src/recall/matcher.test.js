@@ -41,6 +41,7 @@ test('below-threshold query yields no best match', () => {
 test('alternatives are ranked and exclude the best', () => {
   const { best, alternatives } = matchQuery('useReducer useState diferencia estado', index, items);
   assert.ok(best);
+  assert.ok(alternatives.length > 0, 'expected at least one alternative');
   for (const alt of alternatives) assert.notEqual(alt.item.id, best.item.id);
   for (let i = 1; i < alternatives.length; i++) {
     assert.ok(alternatives[i - 1].score >= alternatives[i].score);
