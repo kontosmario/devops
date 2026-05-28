@@ -8,6 +8,7 @@ const STORAGE_KEY = 'devops:recall:bank-md';
 const els = {
   bankInfo: document.getElementById('bankInfo'),
   lsnStatus: document.getElementById('lsnStatus'),
+  bankBtn: document.getElementById('bankBtn'),
   loadBtn: document.getElementById('loadBtn'),
   pasteBtn: document.getElementById('pasteBtn'),
   fileInput: document.getElementById('fileInput'),
@@ -106,8 +107,22 @@ function renderAnswer(item) {
     `${target.answerText}${target.codeBlocks.length ? '\n\n' + target.codeBlocks.join('\n\n') : ''}`;
 }
 
+// Show the bank browser and dismiss the current match (content-priority: only
+// one of [match] / [bank browser] occupies the reading area at a time).
+function showBank() {
+  els.matchPane.hidden = true;
+  els.altsPane.hidden = true;
+  els.browser.hidden = false;
+  els.bankBtn.hidden = true;
+}
+els.bankBtn.addEventListener('click', showBank);
+
 function surface(best, alternatives) {
   if (!best) return;
+  // Match takes over the reading area; the bank browser steps aside, with a
+  // [ BANCO ] affordance to go back.
+  els.browser.hidden = true;
+  els.bankBtn.hidden = false;
   els.matchPane.hidden = false;
   renderAnswer(best.item);
   els.matchPane.classList.remove('is-flash');
