@@ -41,3 +41,11 @@ test('resolves cross-references', () => {
   const item84 = items.find((i) => i.id === 84);
   assert.equal(item84.crossRef, 53);
 });
+
+test('attaches section "Palabras clave" to every item in that section', () => {
+  const { items } = parsePresetDoc(md);
+  const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  assert.deepEqual(byId[1].sectionKeywords, ['snapshot', 'batching', 'event handler']);
+  assert.deepEqual(byId[2].sectionKeywords, ['snapshot', 'batching', 'event handler']);
+  assert.deepEqual(byId[84].sectionKeywords, []);
+});

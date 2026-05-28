@@ -8,6 +8,17 @@ const RE_LEVEL = /^###\s+(.+?)\s*$/;        // "### Básico"
 const RE_ITEM = /^\*\*(\d+)\.\s+(.+?)\*\*\s*$/; // "**1. ¿...?**"
 const RE_SEP = /^---\s*$/;
 const RE_CROSSREF = /ver\s+respuesta\s+#(\d+)/i;
+// "**Palabras clave**: `a`, `b`, ..." — per-section author-curated keywords.
+// Tolerates the colon inside or outside the bold span.
+const RE_KEYWORDS = /^\*\*\s*palabras\s+clave\s*:?\s*\*\*\s*:?\s*(.+?)\s*$/i;
+
+// Extract terms from a keyword line. Prefers backtick-wrapped terms (keeps
+// multi-word terms like `event handler` intact); falls back to comma-split.
+function parseKeywordTerms(rest) {
+  const backtick = [...rest.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());
+  if (backtick.length) return backtick.filter(Boolean);
+  return rest.split(',').map((s) => s.replace(/[`"']/g, '').trim()).filter(Boolean);
+}
 
 export function parsePresetDoc(md) {
   const lines = (md || '').split(/\r?\n/);
@@ -16,7 +27,8 @@ export function parsePresetDoc(md) {
 
   let topic = '';
   let level = '';
-  let current = null; // { id, topic, level, question, bodyLines: [] }
+  let sectionKeywords = []; // author-curated terms for the current ## section
+  let current = null; // { id, topic, level, question, bodyLines, sectionKeywords }
 
   const finish = () => {
     if (!current) return;
@@ -36,7 +48,8 @@ export function parsePresetDoc(md) {
       answerText: prose,
       codeBlocks,
       rawAnswerMd: body,
-      keywords: extractKeywords(current.question),
+      sectionKeywords: current.sectionKeywords,
+      keywords: extractKeywords(current.question, current.sectionKeywords),
       crossRef: crossRefMatch ? Number(crossRefMatch[1]) : undefined,
     };
     items.push(item);
@@ -45,10 +58,13 @@ export function parsePresetDoc(md) {
 
   for (const line of lines) {
     const mTopic = line.match(RE_TOPIC);
-    if (mTopic) { finish(); topic = mTopic[1].trim(); level = ''; continue; }
+    if (mTopic) { finish(); topic = mTopic[1].trim(); level = ''; sectionKeywords = []; continue; }
 
     const mLevel = line.match(RE_LEVEL);
     if (mLevel) { finish(); level = mLevel[1].trim(); continue; }
+
+    const mKw = line.match(RE_KEYWORDS);
+    if (mKw) { sectionKeywords = parseKeywordTerms(mKw[1]); continue; }
 
     const mItem = line.match(RE_ITEM);
     if (mItem) {
@@ -56,7 +72,7 @@ export function parsePresetDoc(md) {
       const id = Number(mItem[1]);
       const question = mItem[2].trim();
       if (!Number.isFinite(id) || question.length === 0) { skipped += 1; continue; }
-      current = { id, topic, level, question, bodyLines: [] };
+      current = { id, topic, level, question, bodyLines: [], sectionKeywords: sectionKeywords.slice() };
       continue;
     }
 

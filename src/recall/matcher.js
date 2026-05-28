@@ -63,8 +63,7 @@ const STOPWORDS = new Set([
   'vez', 'conviene', 'deberia', 'debe', 'puede', 'puedo', 'sera', 'fue',
 ]);
 
-const CODE_BOOST = 1.8;
-const MATCH_THRESHOLD = 0.35; // normalized [0..1]
+const MATCH_THRESHOLD = 0.35; // fraction of query weight covered [0..1]
 const ALT_FLOOR = 0.12;       // lower → more suggestions surface
 const MAX_ALTERNATIVES = 5;
 
@@ -128,18 +127,16 @@ function canonTokens(text) {
   return out;
 }
 
-// Canonical keyword tokens for a bank question. Tokens that appeared inside
-// backticks are recorded (canonicalized) on the non-enumerable `.codeSet` so
-// the index can boost them.
-export function extractKeywords(question) {
+// Canonical keyword tokens for a bank question, plus optional `extraTerms`
+// (author-curated per-section "Palabras clave"). Section terms only add recall —
+// they never penalize, because scoring normalizes by query coverage, not by the
+// item's own vocabulary size.
+export function extractKeywords(question, extraTerms = []) {
   const tokens = canonTokens(question);
-  const codeSet = new Set();
-  for (const m of (question || '').matchAll(/`([^`]+)`/g)) {
-    for (const t of canonTokens(m[1])) codeSet.add(t);
+  for (const term of extraTerms) {
+    for (const t of canonTokens(term)) tokens.add(t);
   }
-  const arr = Array.from(tokens);
-  Object.defineProperty(arr, 'codeSet', { value: codeSet, enumerable: false });
-  return arr;
+  return Array.from(tokens);
 }
 
 export function buildIndex(items) {
@@ -151,30 +148,30 @@ export function buildIndex(items) {
   const idf = new Map();
   for (const [t, d] of df) idf.set(t, Math.log(N / d) + 1); // +1 so df===N isn't 0
 
-  const perItem = items.map((item, i) => {
-    const codeSet = item.keywords.codeSet || new Set();
-    let weightSum = 0;
-    const tokenWeights = new Map();
-    for (const t of new Set(item.keywords)) {
-      const w = (idf.get(t) || 0) * (codeSet.has(t) ? CODE_BOOST : 1);
-      tokenWeights.set(t, w);
-      weightSum += w;
-    }
-    return { index: i, tokenWeights, weightSum: weightSum || 1 };
-  });
-
-  return { perItem };
+  const perItem = items.map((item, i) => ({ index: i, tokens: new Set(item.keywords) }));
+  return { idf, perItem };
 }
 
+// Score = weighted query coverage: of the rare-word weight (IDF) of what the
+// speaker said, how much does this item contain. Normalizing by the QUERY (not
+// the item) means enriching an item with section keywords only helps and never
+// dilutes its score on a specific question.
 // Returns { best: {item, score} | null, alternatives: [{item, score}] }.
 export function matchQuery(query, index, items) {
   const qTokens = canonTokens(query);
-  if (qTokens.size === 0) return { best: null, alternatives: [] };
+  // Keep only query tokens the bank actually knows; weight each by IDF.
+  const weighted = [];
+  let queryWeight = 0;
+  for (const t of qTokens) {
+    const w = index.idf.get(t);
+    if (w) { weighted.push([t, w]); queryWeight += w; }
+  }
+  if (queryWeight === 0) return { best: null, alternatives: [] };
 
-  const scored = index.perItem.map(({ index: i, tokenWeights, weightSum }) => {
-    let hit = 0;
-    for (const t of qTokens) if (tokenWeights.has(t)) hit += tokenWeights.get(t);
-    return { item: items[i], score: hit / weightSum };
+  const scored = index.perItem.map(({ index: i, tokens }) => {
+    let matched = 0;
+    for (const [t, w] of weighted) if (tokens.has(t)) matched += w;
+    return { item: items[i], score: matched / queryWeight };
   }).filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score);
 
@@ -186,4 +183,4 @@ export function matchQuery(query, index, items) {
   return { best, alternatives };
 }
 
-export const TUNING = { CODE_BOOST, MATCH_THRESHOLD, ALT_FLOOR, MAX_ALTERNATIVES };
+export const TUNING = { MATCH_THRESHOLD, ALT_FLOOR, MAX_ALTERNATIVES };

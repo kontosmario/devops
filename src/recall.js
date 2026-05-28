@@ -87,8 +87,8 @@ if (saved) loadBank(saved, 'guardado');
 let lastSentence = '';
 
 function renderAnswer(item) {
-  els.matchMeta.textContent =
-    `MATCH · ${item.topic} · ${item.level}`;
+  const metaParts = ['MATCH', item.topic, item.level].filter((p) => p && p.trim());
+  els.matchMeta.textContent = metaParts.join(' · ');
   els.matchQ.textContent = item.question;
   els.matchA.innerHTML = '';
   // If this is a cross-ref, show the linked item's answer instead.

@@ -51,6 +51,14 @@ test('below-threshold query yields no best match', () => {
   assert.equal(matchQuery('hola buenos días cómo va todo', index, items).best, null);
 });
 
+test('section keywords contribute to matching the right topic', () => {
+  // "snapshot"/"batching"/"event handler" are section-1 keywords, not in any
+  // question; the match should still land in section 1.
+  const best = matchQuery('snapshot batching event handler', index, items).best;
+  assert.ok(best, 'section keywords should produce a match');
+  assert.equal(best.item.topic, '1. Hooks fundamentales');
+});
+
 test('alternatives are ranked and exclude the best', () => {
   const { best, alternatives } = matchQuery('reducer estado diferencia', index, items);
   assert.ok(best);

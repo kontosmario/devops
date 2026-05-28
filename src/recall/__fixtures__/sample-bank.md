@@ -2,6 +2,8 @@
 
 ## 1. Hooks fundamentales
 
+**Palabras clave**: `snapshot`, `batching`, `event handler`
+
 ### Básico
 
 **1. ¿Cuál es la diferencia entre `useState` y `useReducer`?**
