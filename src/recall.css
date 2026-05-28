@@ -7,6 +7,10 @@
 * { cursor: default !important; box-sizing: border-box; }
 *::selection { background: transparent; }   /* no selection highlight leak */
 :focus { outline: none; }                    /* no focus-ring leak */
+/* The `hidden` attribute must beat any class `display` (e.g. .rc-paste sets
+   display:flex, which would otherwise keep the paste overlay permanently
+   visible on top of the whole UI). */
+[hidden] { display: none !important; }
 html, body {
   margin: 0; height: 100%; background: var(--bg0); color: var(--fg);
   font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px;
