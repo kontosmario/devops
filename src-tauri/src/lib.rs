@@ -267,15 +267,29 @@ async fn toggle_teleprompter(on: bool, app: AppHandle) -> Result<(), String> {
 /// in the background (offscreen when hidden) so its matcher keeps processing
 /// `listen:event` even while an AI tab is active. MUST be `async` for the same
 /// WebView2 reason documented on `toggle_teleprompter`.
+///
+/// recall and `ai` share the exact same rect, so z-order alone is not reliable
+/// across platforms — we explicitly move whichever one is inactive offscreen.
+/// Showing recall parks `ai` offscreen; hiding recall restores `ai`.
 #[tauri::command]
 async fn set_recall_visible(on: bool, app: AppHandle) -> Result<(), String> {
-    let on_rect = (LogicalPosition::new(0.0, CHROME_H), LogicalSize::new(WIN_W, WIN_H - CHROME_H));
+    let on_pos = LogicalPosition::new(0.0, CHROME_H);
+    let on_size = LogicalSize::new(WIN_W, WIN_H - CHROME_H);
     let off_pos = LogicalPosition::new(-100000.0, 0.0);
+
+    // Park / restore the `ai` webview so recall isn't hidden behind it.
+    if let Some(ai) = app.webviews().get("ai").cloned() {
+        if on {
+            ai.set_position(off_pos).map_err(|e| e.to_string())?;
+        } else {
+            ai.set_position(on_pos).map_err(|e| e.to_string())?;
+        }
+    }
 
     if let Some(rc) = app.webviews().get("recall").cloned() {
         if on {
-            rc.set_position(on_rect.0).map_err(|e| e.to_string())?;
-            rc.set_size(on_rect.1).map_err(|e| e.to_string())?;
+            rc.set_position(on_pos).map_err(|e| e.to_string())?;
+            rc.set_size(on_size).map_err(|e| e.to_string())?;
         } else {
             rc.set_position(off_pos).map_err(|e| e.to_string())?;
         }
@@ -291,8 +305,8 @@ async fn set_recall_visible(on: bool, app: AppHandle) -> Result<(), String> {
         .add_child(
             WebviewBuilder::new("recall", WebviewUrl::App("recall.html".into()))
                 .background_color(SUBSTRATE),
-            on_rect.0,
-            on_rect.1,
+            on_pos,
+            on_size,
         )
         .map_err(|e| e.to_string())?;
     platform::paint_webview_dark(&rc);
