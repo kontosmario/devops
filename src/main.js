@@ -10,6 +10,7 @@ const SERVICE_LABEL = {
   claude: "CLAUDE",
   gemini: "GEMINI",
   gpt: "GPT",
+  recall: "RECALL",
 };
 
 window.addEventListener("DOMContentLoaded", async () => {
@@ -213,9 +214,14 @@ window.addEventListener("DOMContentLoaded", async () => {
       );
 
       try {
-        await invoke("switch_service", { service });
+        if (service === "recall") {
+          await invoke("set_recall_visible", { on: true });
+        } else {
+          await invoke("set_recall_visible", { on: false });
+          await invoke("switch_service", { service });
+        }
       } catch (err) {
-        console.error("switch_service failed", err);
+        console.error("tab switch failed", err);
         document.body.classList.remove("linking");
       }
     });

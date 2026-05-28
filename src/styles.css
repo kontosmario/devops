@@ -746,3 +746,5 @@ body.linking .tab:not(.tab--active) {
   font-size: 7.5px;
   padding: 0 3px;
 }
+
+.tabs__sep { color: #333; padding: 0 4px; align-self: center; }
