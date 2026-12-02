@@ -11,14 +11,12 @@
 /// interview-question detection.
 pub const VAD_PEAK_THRESHOLD: f32 = 0.005;
 
-/// Number of post-voice buffers to keep sending. Tightened from 15 (~1.5s)
-/// to 5 (~500ms) — the original 1.5s tail was a major source of perceived
-/// latency: while the hangover keeps "silence" flowing, Deepgram's
-/// `endpointing` clock can't fire to finalize the utterance. 500ms is still
-/// long enough to capture trailing phonemes of slow speakers (a typical
-/// English word tail is 200-300ms; Spanish is similar) without padding the
-/// utterance into Deepgram's VAD blind spot.
-pub const HANGOVER_BUFFERS: usize = 5;
+/// Number of post-voice buffers to keep streaming. Set to ~800ms so Deepgram
+/// receives enough trailing silence for its `endpointing` clock (300ms) to
+/// fire `speech_final` on the pause — must stay > endpointing or the gate
+/// cuts the silence before Deepgram can detect the sentence end. We no longer
+/// force a Finalize; endpointing + UtteranceEnd handle the boundary natively.
+pub const HANGOVER_BUFFERS: usize = 8;
 
 pub struct Vad {
     hangover: usize,
@@ -26,14 +24,11 @@ pub struct Vad {
 
 /// Per-buffer VAD decision.
 pub struct VadDecision {
-    /// Send this buffer's audio to Deepgram.
+    /// Send this buffer's audio to Deepgram (voiced or within hangover tail).
     pub send: bool,
-    /// This buffer is the voiced→silence edge (hangover just hit 0). The
-    /// caller should send Deepgram a `{"type":"Finalize"}` so the pending
-    /// interim is finalized immediately — otherwise, because we gate the
-    /// trailing silence, Deepgram's `endpointing` clock never sees the pause
-    /// and the utterance hangs forever (live line stuck, no chip committed).
-    pub just_silenced: bool,
+    /// This buffer actually contains voice (peak >= threshold). Drives the
+    /// silence watchdog independently of `send`.
+    pub voiced: bool,
 }
 
 impl Vad {
@@ -41,20 +36,18 @@ impl Vad {
         Self { hangover: 0 }
     }
 
-    /// Classify a buffer: whether to send it, and whether it's the trailing
-    /// edge where we should force a Deepgram finalize.
+    /// Classify a buffer: whether to send it, and whether it's voiced.
     pub fn evaluate(&mut self, samples: &[f32]) -> VadDecision {
         let peak = samples.iter().map(|s| s.abs()).fold(0.0_f32, f32::max);
         let voiced = peak >= VAD_PEAK_THRESHOLD;
         if voiced {
             self.hangover = HANGOVER_BUFFERS;
-            VadDecision { send: true, just_silenced: false }
+            VadDecision { send: true, voiced: true }
         } else if self.hangover > 0 {
             self.hangover -= 1;
-            // Edge fires exactly once per utterance: the last hangover buffer.
-            VadDecision { send: true, just_silenced: self.hangover == 0 }
+            VadDecision { send: true, voiced: false }
         } else {
-            VadDecision { send: false, just_silenced: false }
+            VadDecision { send: false, voiced: false }
         }
     }
 }

@@ -225,6 +225,19 @@ body {
 }
 .rail__list li .meta .sep { color: var(--fg-dim); }
 
+/* ── Speaker run grouping ───────────────────────────────────────
+   Consecutive chips from the SAME speaker read as one turn: the line
+   between them disappears and the repeated speaker header dims, so the
+   eye groups them. A speaker CHANGE opens a gap and keeps the header at
+   full strength — turn-taking between two+ speakers becomes obvious
+   without any banned side-stripe. (newest is on top; each chip owns the
+   boundary to the older chip directly below it.) */
+.rail__list li.speaker-cont { border-bottom-color: transparent; }
+.rail__list li.speaker-cont .spk-dot,
+.rail__list li.speaker-cont .spk-name,
+.rail__list li.speaker-cont .meta .sep { opacity: 0.38; }
+.rail__list li.speaker-change { margin-bottom: 9px; }
+
 /* Colored speaker dot + friendly name — instant "who said this" for a
    non-technical user. */
 .spk-dot {

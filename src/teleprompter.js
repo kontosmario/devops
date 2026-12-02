@@ -43,6 +43,9 @@ function buildItem(q) {
   const li = document.createElement("li");
   li.dataset.id = q.id;
   li.dataset.ts = String(q.ts || Date.now());
+  // Speaker tag — used by addQuestion() to group consecutive same-speaker
+  // chips and mark the boundary where the turn changes.
+  li.dataset.speaker = String(q.speaker ?? 0);
   li.classList.add("is-entering");
   if (q.kind === "block") li.classList.add("is-block");
 
@@ -56,6 +59,9 @@ function buildItem(q) {
   const spk = document.createElement("span");
   spk.className = "spk-name";
   spk.textContent = `Hablante ${(q.speaker ?? 0) + 1}`;
+  // Tint the name with the speaker's colour so "who" is readable at a glance,
+  // not just the dot. Blocks stay muted (handled in CSS) so questions lead.
+  if (q.kind !== "block") spk.style.color = speakerColor(q.speaker ?? 0);
   const sep = document.createElement("span");
   sep.className = "sep";
   sep.textContent = "·";
@@ -169,6 +175,19 @@ function addQuestion(q) {
   countEl.textContent = String(count);
 
   const li = buildItem(q);
+  // Speaker grouping: compare against the current newest chip (which becomes
+  // the one directly BELOW this one). Same speaker → continuation (chips hug,
+  // repeated header dimmed); different → turn change (gap + full header). The
+  // boundary is owned by the upper chip's bottom edge, so we only ever tag the
+  // chip being inserted — no re-render of existing rows.
+  const below = listEl.firstElementChild;
+  if (below && below.dataset.speaker !== undefined) {
+    if (below.dataset.speaker === String(q.speaker ?? 0)) {
+      li.classList.add("speaker-cont");
+    } else {
+      li.classList.add("speaker-change");
+    }
+  }
   // Insert at the top so the newest is always at index 0. We never
   // re-render existing items — that's what made the previous version
   // re-fire entrance animations on stale rows.
